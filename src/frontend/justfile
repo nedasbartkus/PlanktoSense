@@ -1,0 +1,13 @@
+setup:
+    npm ci --omit=dev --force
+    npx vite build
+
+setup-dev:
+    npm install --include=dev
+
+test:
+    npx vite build
+    node --test
+
+dev:
+    npx vite --host

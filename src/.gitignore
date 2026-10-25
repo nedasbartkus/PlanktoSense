@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__
+
+# npm
+node_modules
+
+# PlanktoScope config files
+hardware.json
+config.json
+calibration.json
+
+data
+
+gitinfo.json
+
+package-lock.json

@@ -1,0 +1,9 @@
+setup:
+    sudo apt install -y g++
+    npm ci --omit=dev
+
+setup-dev:
+    npm install --include=dev
+
+test:
+    node --test

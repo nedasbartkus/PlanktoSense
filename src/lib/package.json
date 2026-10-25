@@ -1,0 +1,23 @@
+{
+  "private": true,
+  "engines": {
+    "node": ">=24.16.0"
+  },
+  "type": "module",
+  "dependencies": {
+    "csv-parse": "^7.0.2",
+    "dbus.js": "^0.1.0",
+    "execa": "^9.6.1",
+    "i2c-bus": "^5.2.3",
+    "ini": "^7.0.0",
+    "isomorphic-git": "^1.38.5",
+    "js-yaml": "^4.3.2",
+    "mime": "^4.1.0",
+    "mqtt": "^5.15.1",
+    "observable-polyfill": "^0.0.29",
+    "p-event": "^7.1.0",
+    "systemctl.js": "^0.1.0",
+    "wait-port": "^1.1.0",
+    "zod": "^4.4.3"
+  }
+}
