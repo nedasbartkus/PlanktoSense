@@ -1,3 +1,5 @@
+# TODO Adjust to Rock 5B
+
 default: base setup
 
 base: install-uv install-node

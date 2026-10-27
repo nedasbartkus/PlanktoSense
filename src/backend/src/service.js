@@ -1,3 +1,5 @@
+// TODO Adjust to Rock 5B
+
 #!/usr/bin/env node
 
 import path from "node:path"

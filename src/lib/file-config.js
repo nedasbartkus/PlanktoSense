@@ -1,6 +1,7 @@
 import { rm, writeFile, mkdir } from "fs/promises"
 import { readFile, access, constants, copyFile } from "fs/promises"
 
+// TODO Adjust to Rock 5B
 const HARDWARE_PATH = "/home/pi/PlanktoScope/hardware.json"
 const SOFTWARE_PATH = "/home/pi/PlanktoScope/config.json"
 const CALIBRATION_PATH = "/home/pi/PlanktoScope/calibration.json"

@@ -1,4 +1,5 @@
 setup:
+    # TODO: Adjust to Rock 5B
     # required for python-picamera2
     # we are not using python3-camera2 from apt because of the amount of dependencies
     sudo apt install -y --no-install-recommends gcc libcap-dev libpython3-dev python3-libcamera python3-kms++ i2c-tools

@@ -1,3 +1,4 @@
+// TODO Adjust to Rock 5B
 import child_process from "node:child_process"
 
 import i2c from "i2c-bus"

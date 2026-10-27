@@ -1,3 +1,4 @@
+TODO: Adjust to Rock 5B
 [project]
 name = "planktoscope-controller"
 version = "0.0.1"
@@ -41,7 +42,7 @@ Documentation = "https://docs.planktoscope.community/"
 dev = [
     "poethepoet>=0.37.0,<0.38",
     "mypy>=1.18.1,<2",
-    "picamera2>=0.3.31,<0.4",
+    "picamera2>=0.3.31,<0.4", TODO
     "ruff>=0.13.3,<0.14",
     "types-aiofiles>=24.1.0.20250822",
 ]

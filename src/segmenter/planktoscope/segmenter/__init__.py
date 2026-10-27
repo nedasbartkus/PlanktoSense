@@ -1,3 +1,5 @@
+# TODO Adjust to Rock 5B
+
 # Copyright (C) 2021 Romain Bazile
 #
 # This file is part of the PlanktoScope software.

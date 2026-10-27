@@ -1,3 +1,4 @@
+#TODO Adjust to Rock 5B
 """mqtt provides an MQTT worker to perform stop-flow image acquisition."""
 
 import base64

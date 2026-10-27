@@ -1,3 +1,4 @@
+// TODO Adjust to Rock 5B
 // Utils for https://github.com/raspberrypi/utils/tree/master/eeptools
 
 import child_process from "node:child_process"

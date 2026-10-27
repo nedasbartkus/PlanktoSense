@@ -1,3 +1,4 @@
+# TODO Adjust to Rock 5B
 [Unit]
 Description=Run the PlanktoScope hardware controller
 Wants=mosquitto.service

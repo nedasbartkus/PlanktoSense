@@ -1,3 +1,4 @@
+#TODO Adjust to Rock 5B
 """hardware provides basic I/O abstractions for camera hardware."""
 
 import os
