@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/actuator.bubbler.json",
+  "title": "actuator/bubbler command (upstream)",
+  "$ref": "_defs.json#/$defs/onOffCommand"
+}

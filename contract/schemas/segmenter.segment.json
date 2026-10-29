@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/segmenter.segment.json",
+  "title": "segmenter/segment command (upstream)",
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "segment",
+        "stop",
+        "update_config"
+      ]
+    },
+    "path": {
+      "type": [
+        "string",
+        "array"
+      ]
+    },
+    "settings": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true
+}

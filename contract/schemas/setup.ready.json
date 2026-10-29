@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/setup.ready.json",
+  "title": "setup/ready (upstream lib/setup.js)",
+  "description": "Payload not formalised yet (Node side)."
+}

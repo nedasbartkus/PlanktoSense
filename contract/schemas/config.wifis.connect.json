@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/config.wifis.connect.json",
+  "title": "config/wifis/connect (upstream backend procedure)",
+  "description": "Payload not formalised yet (Node side)."
+}

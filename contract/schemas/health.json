@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/health.json",
+  "title": "health/<name>",
+  "description": "Plain string (not JSON). Retained. 'online' is published on connect, 'offline' on graceful shutdown and by the broker as Last Will.",
+  "type": "string",
+  "enum": [
+    "online",
+    "offline"
+  ]
+}

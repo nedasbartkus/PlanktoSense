@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/software-updater.status.json",
+  "title": "software-updater/status (upstream backend)",
+  "description": "Payload not formalised yet (Node side)."
+}

@@ -1,5 +1,8 @@
 # Library for exchaning messages with Node-RED
 # We are using MQTT V3.1.1
+# PlanktoSense note: this threaded paho client is the upstream legacy client, still used by the
+# imager. New services use planktosense_common.Service (asyncio, aiomqtt) instead.
+# TODO(imager): migrate the imager onto planktosense_common.Service and drop this module.
 # The documentation for Paho can be found here:
 # https://www.eclipse.org/paho/clients/python/docs/
 
@@ -68,13 +71,18 @@ class MQTT_Client:
     when creating this object
     """
 
-    def __init__(
-        self, topic, hostname=getenv("MQTT_HOSTNAME", "localhost"), port=1883, name="client"
-    ):
+    def __init__(self, topic, hostname=None, port=None, name="client", health_name=None):
         # Declare the global variables command and args
         self.args = ""
         self.__new_message = False
         self.msg = None
+
+        # PlanktoSense: broker from MQTT_HOST (compose: "mosquitto"), falling back to the
+        # upstream MQTT_HOSTNAME and then localhost, resolved at call time instead of import time.
+        if hostname is None:
+            hostname = getenv("MQTT_HOST") or getenv("MQTT_HOSTNAME") or "localhost"
+        if port is None:
+            port = int(getenv("MQTT_PORT", "1883"))
 
         # MQTT Client functions definition
         self.client = mqtt.Client(protocol=mqtt.MQTTv5)
@@ -83,6 +91,12 @@ class MQTT_Client:
         self.hostname = hostname
         self.port = port
         self.name = name
+        # PlanktoSense: optional health/<health_name> online/offline with Last Will, same
+        # convention as planktosense_common.Service. Set it on one client per process.
+        self.health_topic = f"health/{health_name}" if health_name else None
+        if self.health_topic:
+            self.client.will_set(self.health_topic, "offline", qos=1, retain=True)
+        self.client.reconnect_delay_set(min_delay=1, max_delay=30)
         self.connect()
 
     @logger.catch
@@ -110,6 +124,8 @@ class MQTT_Client:
         )
         # When connected, run subscribe()
         self.client.subscribe(self.topic)
+        if self.health_topic:
+            self.client.publish(self.health_topic, "online", qos=1, retain=True)
 
     # Run this function in order to subscribe to all the topics begining by actuator
     @logger.catch
@@ -151,6 +167,8 @@ class MQTT_Client:
     @logger.catch
     def shutdown(self, topic="", message=""):
         logger.info(f"Shutting down mqtt client {self.name}")
+        if self.health_topic:
+            self.client.publish(self.health_topic, "offline", qos=1, retain=True).wait_for_publish(1)
         self.client.loop_stop()
         logger.debug(f"Mqtt client {self.name} shut down")
 

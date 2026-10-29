@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/actuator.pump.json",
+  "title": "actuator/pump command (upstream)",
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "move",
+        "stop",
+        "set-configuration",
+        "get-configuration",
+        "status"
+      ]
+    },
+    "direction": {
+      "enum": [
+        "FORWARD",
+        "BACKWARD"
+      ]
+    },
+    "volume": {
+      "type": "number",
+      "description": "mL"
+    },
+    "flowrate": {
+      "type": "number",
+      "description": "mL/min"
+    },
+    "pump_steps_per_ml": {
+      "type": "number"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "move"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "direction",
+          "volume",
+          "flowrate"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": true
+}

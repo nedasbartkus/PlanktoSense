@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.spectrometer.chunk.json",
+  "title": "data/spectrometer/chunk",
+  "type": "object",
+  "description": "Announces a chunk file written to /data/spectra/. Raw spectra (~19 MB/s) NEVER go over MQTT.",
+  "required": [
+    "path",
+    "t_start",
+    "t_end",
+    "n_spectra"
+  ],
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Absolute path of the chunk file, by convention under /data/spectra/ (SPECTRA_DIR)."
+    },
+    "t_start": {
+      "$ref": "_defs.json#/$defs/isoTime"
+    },
+    "t_end": {
+      "$ref": "_defs.json#/$defs/isoTime"
+    },
+    "n_spectra": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false
+}

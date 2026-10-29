@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.salinity.json",
+  "title": "data/salinity",
+  "allOf": [
+    {
+      "$ref": "_defs.json#/$defs/dataEnvelope"
+    }
+  ],
+  "properties": {
+    "values": {
+      "type": "object",
+      "required": [
+        "salinity",
+        "conductivity",
+        "temperature"
+      ],
+      "properties": {
+        "salinity": {
+          "type": "number"
+        },
+        "conductivity": {
+          "type": "number"
+        },
+        "temperature": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}

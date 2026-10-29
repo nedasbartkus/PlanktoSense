@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/status.focus.json",
+  "title": "status/focus (upstream)",
+  "$ref": "_defs.json#/$defs/legacyMotorStatus"
+}

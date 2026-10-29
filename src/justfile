@@ -1,4 +1,6 @@
 # TODO Adjust to Rock 5B
+# PlanktoSense: day-to-day tasks (just mock / up / down / logs / test) are in ../justfile and
+# run the stack in Docker. This file is the upstream PlanktoScope (Raspberry Pi, systemd) setup.
 
 default: base setup
 

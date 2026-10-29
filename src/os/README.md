@@ -1,5 +1,11 @@
 # OS
 
+> **PlanktoSense:** everything below is **upstream, Raspberry Pi OS specific, and needs Rock 5B adaptation**. This directory doesn't contain upstream's `setup.sh` or the Mosquitto config.
+> - On the Rock 5B (Radxa Debian), use [`provisioning/setup.sh`](../../provisioning/setup.sh), which installs Docker.
+> - Then run the stack with `just up` (see the root README).
+> - The broker config is in [`broker/`](../../broker).
+
+
 This directory contains a `setup.sh` script which you can run on an installation of the Raspberry Pi OS in order to setup the PlanktoScope OS.
 
 ## Usage

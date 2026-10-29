@@ -1,5 +1,11 @@
 # Hardware
 
+> **PlanktoSense:** this is upstream code for the **TMC5160 over SPI** (PlanktoScope HAT). PlanktoSense uses **TMC2209 over UART**, so this driver isn't used.
+> - It stays as reference for `Tmc5160Pump` and `Tmc5160Focus` in `pump/hal.py` and `focus/hal.py`.
+> - The new driver goes in `RealPump` / `RealFocus`.
+> - TODO: remove this directory once the TMC2209 driver works.
+
+
 The PlanktoScope HAT use 2 of the following driver https://shop.watterott.com/SilentStepStick-TMC5160-Stepper-motor-driver
 
 * The first is used to drive the pump stepper.

@@ -68,7 +68,7 @@ class Imager:
     @loguru.logger.catch
     def run(self) -> None:
         loguru.logger.info(f"The imager control thread has been started in process {os.getpid()}")
-        self._mqtt = mqtt.MQTT_Client(topic="imager/#", name="imager_client")
+        self._mqtt = mqtt.MQTT_Client(topic="imager/#", name="imager_client", health_name="imager")
         self._mqtt.client.publish("status/imager", '{"status":"Starting up"}')
 
         loguru.logger.info("Starting the pump RPC client...")
@@ -213,7 +213,7 @@ class Imager:
         loguru.logger.debug(f"Saving metadata: {metadata}")
         try:
             output_path = _initialize_acquisition_directory(
-                "/home/pi/data/img",
+                os.path.join(os.getenv("PLANKTOSCOPE_DATA_PATH", "/home/pi/data"), "img"),
                 metadata,
             )
         except ValueError as e:
@@ -553,7 +553,10 @@ class _PumpClient:
 def read_config() -> typing.Any:
     config = {}
     try:
-        with open("/home/pi/PlanktoScope/hardware.json", "r") as file:
+        hardware_config_path = os.getenv(
+            "PLANKTOSCOPE_HARDWARE_CONFIG", "/home/pi/PlanktoScope/hardware.json"
+        )
+        with open(hardware_config_path, "r") as file:
             try:
                 config = json.load(file)
             except Exception:

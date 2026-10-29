@@ -1,0 +1,121 @@
+# PlanktoSense Mosquitto ACL example: one user per service (least privilege).
+# Copy to broker/acl, create broker/passwd (see README.md) and enable acl_file in mosquitto.conf.
+# Every service needs: write its status/health/data, read its command topic, write replies.
+# MQTT v5 replies go to the requester's ResponseTopic; lib/mqtt.js uses <topic>/<id>/response,
+# hence the "<command topic>/+/response" lines. Requesters must be able to read those.
+
+# --- anonymous clients get nothing
+# (no "topic" lines before the first "user" line)
+
+# --- upstream actuators
+user pump
+topic read actuator/pump
+topic write actuator/pump/+/response
+topic readwrite status/pump
+topic write health/pump
+
+user focus
+topic read actuator/focus
+topic write actuator/focus/+/response
+topic readwrite status/focus
+topic write health/focus
+
+user light
+topic read light
+topic read actuator/light
+topic write light/+/response
+topic write actuator/light/+/response
+topic readwrite status/light
+topic write health/light
+topic write led-operating-time
+
+user bubbler
+topic read actuator/bubbler
+topic write actuator/bubbler/+/response
+topic readwrite status/bubbler
+topic write health/bubbler
+
+user imager
+topic read imager/#
+topic readwrite status/imager
+topic write health/imager
+# stop-flow drives the pump and waits for status/pump
+topic write actuator/pump
+topic read status/pump
+
+user segmenter
+topic read segmenter/#
+topic write status/segmenter
+topic write status/segmenter/#
+
+# --- new sensors (same pattern for oxygen, ph, salinity, pressure, optical, classifier)
+user oxygen
+topic read sensor/oxygen
+topic write sensor/oxygen/+/response
+topic readwrite status/oxygen
+topic write data/oxygen
+topic write health/oxygen
+
+user ph
+topic read sensor/ph
+topic write sensor/ph/+/response
+topic readwrite status/ph
+topic write data/ph
+topic write health/ph
+
+user salinity
+topic read sensor/salinity
+topic write sensor/salinity/+/response
+topic readwrite status/salinity
+topic write data/salinity
+topic write health/salinity
+
+user pressure
+topic read sensor/pressure
+topic write sensor/pressure/+/response
+topic readwrite status/pressure
+topic write data/pressure
+topic write health/pressure
+
+user optical
+topic read sensor/optical
+topic write sensor/optical/+/response
+topic readwrite status/optical
+topic write data/optical
+topic write health/optical
+
+user spectrometer
+topic read sensor/spectrometer
+topic write sensor/spectrometer/+/response
+topic readwrite status/spectrometer
+topic write data/spectrometer/#
+topic write health/spectrometer
+
+user classifier
+topic read sensor/classifier
+topic write sensor/classifier/+/response
+topic readwrite status/classifier
+topic write data/classifier
+topic write health/classifier
+topic read status/segmenter/#
+
+user recorder
+topic read sensor/recorder
+topic write sensor/recorder/+/response
+topic read data/#
+topic readwrite status/#
+topic write health/recorder
+
+# --- UI / orchestration (broad on purpose; tighten when the frontend is decided)
+user frontend
+topic readwrite #
+
+user nodered
+topic readwrite #
+
+user backend
+topic readwrite #
+
+# --- compose healthcheck (planktosense_common.healthcheck)
+user healthcheck
+topic read health/#

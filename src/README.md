@@ -1,5 +1,7 @@
 # PlanktoScope: Open and Affordable Quantitative Imaging Platform
 
+> **PlanktoSense:** `src/` is a copy of the upstream [PlanktoScope](https://github.com/fairscope/PlanktoScope) software (GPL-3.0). This README is the upstream one. For PlanktoSense (Rock 5B, Docker, the MQTT contract and the new sensors), see the [root README](../README.md). Raspberry Pi specific parts below are upstream and need Rock 5B adaptation.
+
 ![planktoscope_hero](documentation/docs/images/project_description/planktoscope_hero.png)
 
 ## What are Plankton?

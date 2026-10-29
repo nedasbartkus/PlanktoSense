@@ -1,17 +1,19 @@
-import asyncio
-import json
-import signal
-import sys
-from pprint import pprint
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright PlanktoScope project contributors; PlanktoSense contributors.
+"""Bubbler controller: actuator/bubbler -> status/bubbler (upstream topics and payloads).
 
-import aiomqtt  # type: ignore
+TODO(bubbler): confirm whether PlanktoSense still needs the bubbler.
+"""
+
+import asyncio
+import sys
+from typing import Any
+
+from planktosense_common import HalMode, Service, hal_mode
 
 import helpers
 
-client = None
-loop = asyncio.new_event_loop()
-bubbler = None
-state_value = 0
+from .hal import BubblerHAL, MockBubbler, RealBubbler
 
 # Calibrated configuration
 DAC_MIN_START = 1030  # Value at 25%
@@ -48,120 +50,67 @@ def map_dac_to_value(dac: int) -> float:
     return max(0.0, min(value, 1.0))
 
 
-async def start() -> None:
+class BubblerService(Service):
+    name = "bubbler"
+    command_family = "actuator"
+
+    hal: BubblerHAL
+
+    def __init__(self, hal: BubblerHAL) -> None:
+        super().__init__(hal)
+        # Restore value from DAC
+        self.state_value = map_dac_to_value(hal.get_raw_value())
+
+    async def on_connected(self) -> None:
+        await self.publish_status_bubbler()
+
+    async def on_shutdown(self) -> None:
+        await self.handle_off({})
+
+    async def handle_on(self, payload: dict[str, Any]) -> None:
+        value = payload.get("value", 1)
+        value = max(0.0, min(value, 1))
+
+        if value == 0:
+            await self.handle_off(payload)
+            return
+
+        self.state_value = value
+
+        # If pump was off, kickstart
+        if value >= 0.25 and self.hal.is_off():
+            self.hal.set_raw_value(DAC_MAX_POWER)  # Kickstart with max power
+            await asyncio.sleep(KICKSTART_DURATION)
+
+        self.hal.set_raw_value(map_value_to_dac(value))
+        await self.publish_status_bubbler()
+
+    async def handle_off(self, payload: dict[str, Any]) -> None:
+        self.hal.off()
+        self.state_value = 0
+        await self.publish_status_bubbler()
+
+    async def handle_save(self, payload: dict[str, Any]) -> None:
+        self.hal.save()
+
+    async def publish_status_bubbler(self) -> None:
+        await self.publish_legacy_status(
+            {"status": "Off" if self.hal.is_off() else "On", "value": self.state_value}
+        )
+
+
+async def make_hal() -> BubblerHAL:
+    if hal_mode() is HalMode.MOCK:
+        return MockBubbler()
     # There is no GPIO bubbler on PlanktoScope HAT < 3.3
     # only USB powered bubbler
     if (await helpers.get_hat_version()) != 3.3:
         sys.exit()
-
-    global bubbler
-    import MCP4725 as bubbler
-
-    bubbler.init(address=0x60)
-    global state_value
-    # Restore value from DAC
-    state_value = map_dac_to_value(bubbler.get_raw_value())
-
-    global client
-    client = aiomqtt.Client(hostname="localhost", port=1883, protocol=aiomqtt.ProtocolVersion.V5)
-    task_group = asyncio.TaskGroup()
-    async with client, task_group:
-        _ = await asyncio.gather(
-            client.subscribe("actuator/bubbler"),
-            publish_status(),
-        )
-        async for message in client.messages:
-            task_group.create_task(handle_message(message))
-
-
-async def handle_message(message) -> None:
-    if not message.topic.matches("actuator/bubbler"):
-        return
-
-    payload = None
-    try:
-        payload = json.loads(message.payload.decode("utf-8"))
-        assert isinstance(payload, dict)
-    except Exception:
-        return
-    pprint(payload)
-
-    action = payload.get("action")
-    if action is not None:
-        await handle_action(action, payload)
-
-    if client is not None:
-        await helpers.mqtt_reply(client, message)
-
-
-async def handle_action(action: str, payload) -> None:
-    assert bubbler is not None
-
-    if action == "on":
-        await on(payload)
-    elif action == "off":
-        await off()
-    elif action == "save":
-        await save()
-
-
-async def on(payload) -> None:
-    assert bubbler is not None
-    value = payload.get("value", 1)
-    value = max(0.0, min(value, 1))
-
-    if value == 0:
-        await off()
-        return
-
-    global state_value
-    state_value = value
-
-    # If pump was off, kickstart
-    if value >= 0.25 and bubbler.is_off():
-        bubbler.set_raw_value(DAC_MAX_POWER)  # Kickstart with max power
-        await asyncio.sleep(KICKSTART_DURATION)
-
-    bubbler.set_raw_value(map_value_to_dac(value))
-    await publish_status()
-
-
-async def off() -> None:
-    assert bubbler is not None
-    bubbler.off()
-    global state_value
-    state_value = 0
-    await publish_status()
-
-
-async def save() -> None:
-    bubbler.save()
-
-
-async def publish_status() -> None:
-    assert bubbler is not None
-    assert client is not None
-
-    payload = {
-        "status": "Off" if bubbler.is_off() else "On",
-        "value": state_value,
-    }
-    await client.publish(topic="status/bubbler", payload=json.dumps(payload), retain=True)
-
-
-async def stop() -> None:
-    assert bubbler is not None
-    await off()
-    bubbler.deinit()
-    loop.stop()
-
-
-for s in (signal.SIGINT, signal.SIGTERM):
-    loop.add_signal_handler(s, lambda: asyncio.ensure_future(stop()))
+    return RealBubbler()
 
 
 def main():
-    loop.run_until_complete(start())
+    BubblerService(asyncio.run(make_hal())).run()
 
 
 if __name__ == "__main__":

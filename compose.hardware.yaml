@@ -1,0 +1,89 @@
+# Rock 5B override: real hardware drivers.
+#   docker compose -f compose.yaml -f compose.hardware.yaml up -d --build     (or `just up`)
+#
+# Every `devices:` entry is a TODO placeholder until the wiring is known. Uncomment and adjust
+# per service. Pass single device nodes; do NOT use `privileged: true`.
+# Find device nodes on the Rock with: ls -l /dev/ttyS* /dev/ttyUSB* /dev/i2c-* /dev/video* /dev/dri
+#
+# Real HALs that are still stubs raise NotImplementedError: the service publishes
+# status/<name> {"status": "error", ...} or replies with an error, and keeps running.
+
+x-real: &real
+  HAL: real
+  AUTOSTART: "0"
+  VALIDATE_OUTGOING: "0"
+  MQTT_HOST: mosquitto
+  TZ: UTC
+
+services:
+  pump:
+    build:
+      args:
+        UV_GROUPS: hardware # TODO(rock5b): Pi-only libraries in this group, see pyproject.toml
+    environment: *real
+    # devices:
+    #   - /dev/ttyS7:/dev/ttyS7 # TODO(pump): TMC2209 UART (pump stepper)
+
+  focus:
+    environment: *real
+    # devices:
+    #   - /dev/ttyS7:/dev/ttyS7 # TODO(focus): TMC2209 UART (shared bus with pump? address pins)
+
+  light:
+    environment: *real
+    # devices:
+    #   - /dev/i2c-7:/dev/i2c-7 # TODO(light): LED driver on I2C
+
+  bubbler:
+    environment: *real
+    # devices:
+    #   - /dev/i2c-7:/dev/i2c-7 # TODO(bubbler): MCP4725 DAC on I2C
+
+  imager:
+    environment: *real
+    # devices:                  # TODO(imager): IMX477 on the RK3588 camera pipeline (MIPI CSI)
+    #   - /dev/video0:/dev/video0
+    #   - /dev/media0:/dev/media0
+    #   - /dev/v4l-subdev0:/dev/v4l-subdev0
+
+  oxygen:
+    environment: *real
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0 # TODO(oxygen): PyroScience TOFTC2 (USB serial)
+
+  ph:
+    environment: *real
+    # devices:
+    #   - /dev/ttyUSB1:/dev/ttyUSB1 # TODO(ph): PyroScience pH reader (USB serial)
+
+  salinity:
+    environment: *real
+    # devices:
+    #   - /dev/ttyUSB2:/dev/ttyUSB2 # TODO(salinity): interface TBD
+
+  pressure:
+    environment: *real
+    # devices:
+    #   - /dev/i2c-7:/dev/i2c-7 # TODO(pressure): interface TBD
+
+  optical:
+    environment: *real
+    # devices:
+    #   - /dev/i2c-7:/dev/i2c-7    # TODO(optical): ADC for the photodiodes
+    #   - /dev/gpiochip3:/dev/gpiochip3 # TODO(optical): 620 nm LED enable
+
+  spectrometer:
+    environment: *real
+    # devices:
+    #   - /dev/bus/usb:/dev/bus/usb # TODO(spectrometer): FT232H (or vendor USB); prefer a udev
+    #                               # symlink + single node instead of the whole USB tree
+
+  classifier:
+    environment: *real
+    # devices:
+    #   - /dev/dri/renderD129:/dev/dri/renderD129 # TODO(classifier): RK3588 NPU (rknpu)
+
+  recorder:
+    environment:
+      <<: *real
+      AUTOSTART: "1"

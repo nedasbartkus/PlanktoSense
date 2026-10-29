@@ -1,0 +1,168 @@
+# PlanktoSense stack. Laptop (mock hardware): `docker compose up --build` (or `just mock`).
+# Rock 5B (real hardware): `docker compose -f compose.yaml -f compose.hardware.yaml up -d`
+# (or `just up`). See README.md.
+name: planktosense
+
+x-python-service: &python-service
+  image: planktosense/controller:dev
+  restart: unless-stopped
+  depends_on:
+    mosquitto:
+      condition: service_healthy
+  environment: &python-env
+    MQTT_HOST: mosquitto
+    HAL: mock
+    AUTOSTART: "1"
+    VALIDATE_OUTGOING: "1"
+    TZ: UTC
+  volumes:
+    # Host path for measurements, images, spectra and the SQLite database. On the Rock 5B
+    # point PLANKTOSENSE_DATA at the NVMe SSD mount (e.g. PLANKTOSENSE_DATA=/mnt/nvme/planktosense).
+    - ${PLANKTOSENSE_DATA:-./data}:/data
+  stop_grace_period: 15s
+  logging: &logging
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-healthcheck: &healthcheck
+  interval: 30s
+  timeout: 10s
+  start_period: 20s
+  retries: 3
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883" # MQTT
+      - "9001:9001" # MQTT over WebSockets (browser, lib/mqtt.js)
+    volumes:
+      - ./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/version", "-C", "1", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+    logging: *logging
+
+  # ------------------------------------------------- upstream PlanktoScope services
+  pump:
+    <<: *python-service
+    build:
+      context: .
+      dockerfile: docker/python.Dockerfile
+    command: ["python", "-m", "pump.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "pump"] }
+
+  focus:
+    <<: *python-service
+    command: ["python", "-m", "focus.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "focus"] }
+
+  light:
+    <<: *python-service
+    command: ["python", "-m", "light.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "light"] }
+
+  # TODO(bubbler): confirm the bubbler is still needed in PlanktoSense.
+  bubbler:
+    <<: *python-service
+    command: ["python", "-m", "bubbler.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "bubbler"] }
+
+  imager:
+    <<: *python-service
+    command: ["python", "-m", "imager.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "imager"] }
+
+  segmenter:
+    build:
+      context: .
+      dockerfile: docker/segmenter.Dockerfile
+    image: planktosense/segmenter:dev
+    restart: unless-stopped
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      MQTT_HOSTNAME: mosquitto # upstream variable name, code unchanged
+      PLANKTOSCOPE_DATA_PATH: /data
+      TZ: UTC
+    volumes:
+      - ${PLANKTOSENSE_DATA:-./data}:/data
+    stop_grace_period: 15s
+    logging: *logging
+    # TODO(segmenter): no health/segmenter Last Will yet (upstream paho client), so no healthcheck.
+
+  # display (e-paper): removed from PlanktoSense (deleted in commit 19654a4), not part of the stack.
+
+  # ------------------------------------------------------- new PlanktoSense services
+  oxygen:
+    <<: *python-service
+    command: ["python", "-m", "oxygen.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "oxygen"] }
+
+  ph:
+    <<: *python-service
+    command: ["python", "-m", "ph.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "ph"] }
+
+  salinity:
+    <<: *python-service
+    command: ["python", "-m", "salinity.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "salinity"] }
+
+  pressure:
+    <<: *python-service
+    command: ["python", "-m", "pressure.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "pressure"] }
+
+  optical:
+    <<: *python-service
+    command: ["python", "-m", "optical.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "optical"] }
+
+  spectrometer:
+    <<: *python-service
+    command: ["python", "-m", "spectrometer.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "spectrometer"] }
+
+  classifier:
+    <<: *python-service
+    command: ["python", "-m", "classifier.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "classifier"] }
+
+  recorder:
+    <<: *python-service
+    command: ["python", "-m", "recorder.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "recorder"] }
+
+  # ---------------------------------------------- Node services (upstream, not wired yet)
+  # TODO(frontend): frontend technology is not decided. Upstream runs these with systemd
+  # (src/backend, src/frontend, src/node-red). Note lib/mqtt.js connects to
+  # ws://<page host>:9001 in the browser and ws://localhost:9001 in Node; in a container the
+  # Node side needs the broker host instead of localhost.
+  #
+  # backend:
+  #   build: { context: ., dockerfile: docker/node.Dockerfile }   # TODO: write it
+  #   command: ["node", "backend/src/app.js"]
+  #   depends_on: { mosquitto: { condition: service_healthy } }
+  #   restart: unless-stopped
+  #
+  # frontend:
+  #   build: { context: ., dockerfile: docker/node.Dockerfile }   # TODO: vite build + static server
+  #   ports: ["80:80"]
+  #   restart: unless-stopped
+  #
+  # node-red:
+  #   image: nodered/node-red:4.0
+  #   ports: ["1880:1880"]
+  #   volumes: ["./src/node-red:/data/planktoscope:ro"]           # TODO: settings.cjs + nodes
+  #   depends_on: { mosquitto: { condition: service_healthy } }
+  #   restart: unless-stopped
+
+volumes:
+  mosquitto-data:
