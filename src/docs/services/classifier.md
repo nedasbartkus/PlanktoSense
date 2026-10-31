@@ -13,7 +13,7 @@
 
 ## HAL
 
-[`hal.py`](./hal.py):
+[`hal.py`](../../controller/classifier/hal.py):
 - `ClassifierHAL(SensorHAL)`, whose `read()` returns `{label, confidence}`.
 - `MockClassifier`: random labels.
 - `RealClassifier`: RKNN stub.

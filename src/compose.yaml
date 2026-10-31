@@ -1,4 +1,4 @@
-# PlanktoSense stack. Laptop (mock hardware): `docker compose up --build` (or `just mock`).
+# PlanktoSense stack; run from src/. Laptop (mock hardware): `docker compose up --build` (or `just mock`).
 # Rock 5B (real hardware): `docker compose -f compose.yaml -f compose.hardware.yaml up -d`
 # (or `just up`). See README.md.
 name: planktosense
@@ -142,7 +142,7 @@ services:
 
   # ---------------------------------------------- Node services (upstream, not wired yet)
   # TODO(frontend): frontend technology is not decided. Upstream runs these with systemd
-  # (src/backend, src/frontend, src/node-red). Note lib/mqtt.js connects to
+  # (backend/, frontend/, node-red/). Note lib/mqtt.js connects to
   # ws://<page host>:9001 in the browser and ws://localhost:9001 in Node; in a container the
   # Node side needs the broker host instead of localhost.
   #
@@ -160,7 +160,7 @@ services:
   # node-red:
   #   image: nodered/node-red:4.0
   #   ports: ["1880:1880"]
-  #   volumes: ["./src/node-red:/data/planktoscope:ro"]           # TODO: settings.cjs + nodes
+  #   volumes: ["./node-red:/data/planktoscope:ro"]           # TODO: settings.cjs + nodes
   #   depends_on: { mosquitto: { condition: service_healthy } }
   #   restart: unless-stopped
 

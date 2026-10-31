@@ -10,7 +10,7 @@ The single source of truth for every topic and payload in PlanktoSense.
   - The file name is the topic with `/` replaced by `.`: `data/spectrometer/chunk` → `data.spectrometer.chunk.json`.
   - Every `health/<name>` shares `health.json`.
   - Shared pieces are in `_defs.json`.
-- [`tests/test_contract.py`](./tests/test_contract.py):
+- [`tests/contract/test_contract.py`](../tests/contract/test_contract.py):
   - every example validates against its schema;
   - every schema is used and every channel has a schema;
   - **every topic used in the Python code exists in the contract**.
@@ -52,6 +52,6 @@ The spectrometer produces about **19 MB/s. That must never go over MQTT.**
 
 1. Add a channel, a message with `examples`, and an operation to `asyncapi.yaml`. Copy a neighbouring `planktosense` entry.
 2. Add `schemas/<topic with dots>.json`. Reuse `_defs.json` (`dataEnvelope`, `serviceStatus`, `sensorCommand`).
-3. Run `just test`: `uv run --project common pytest contract/tests`.
+3. Run `just test`: `uv run --project common pytest tests/contract`.
 
-You can browse the spec at <https://studio.asyncapi.com> by pasting the file. The `$ref`s point to `./schemas/`, so for full rendering use the AsyncAPI CLI locally: `npx @asyncapi/cli validate contract/asyncapi.yaml`.
+You can browse the spec at <https://studio.asyncapi.com> by pasting the file. The `$ref`s point to `./schemas/`, so for full rendering use the AsyncAPI CLI locally: `npx @asyncapi/cli validate src/contract/asyncapi.yaml`.

@@ -4,7 +4,5 @@
 **/.pytest_cache
 **/.ruff_cache
 **/.mypy_cache
-.git
-data/
-hardware/
-*.kicad_*
+data
+.env

@@ -14,9 +14,9 @@ Dissolved oxygen + temperature. **Skeleton**: the mock HAL produces fake data, t
 | out | `data/oxygen` | `{"t", "values", "unit", "seq"}` |
 | out | `health/oxygen` (retained, Last Will) | `online` / `offline` |
 
-Schemas: [`contract/schemas/sensor.oxygen.json`](../../../contract/schemas/sensor.oxygen.json),
-[`status.oxygen.json`](../../../contract/schemas/status.oxygen.json),
-[`data.oxygen.json`](../../../contract/schemas/data.oxygen.json).
+Schemas: [`contract/schemas/sensor.oxygen.json`](../../contract/schemas/sensor.oxygen.json),
+[`status.oxygen.json`](../../contract/schemas/status.oxygen.json),
+[`data.oxygen.json`](../../contract/schemas/data.oxygen.json).
 
 `values`:
 
@@ -29,7 +29,7 @@ Schemas: [`contract/schemas/sensor.oxygen.json`](../../../contract/schemas/senso
 
 ## HAL
 
-[`hal.py`](./hal.py): `OxygenHAL(SensorHAL)` with `open()`, `close()`, `read() -> dict`,
+[`hal.py`](../../controller/oxygen/hal.py): `OxygenHAL(SensorHAL)` with `open()`, `close()`, `read() -> dict`,
 `calibrate(params)`, `get_configuration()`, `set_configuration(config)`.
 
 - `MockOxygen`: drifting values + noise, used with `HAL=mock` (default).

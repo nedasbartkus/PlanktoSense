@@ -5,7 +5,7 @@
 set -eu
 
 config="${PLANKTOSCOPE_HARDWARE_CONFIG:-/data/config/hardware.json}"
-default="${PLANKTOSENSE_DEFAULT_HARDWARE_CONFIG:-/app/src/default-configs/v3.0.hardware.json}"
+default="${PLANKTOSENSE_DEFAULT_HARDWARE_CONFIG:-/app/default-configs/v3.0.hardware.json}"
 
 if [ ! -f "$config" ] && [ -f "$default" ]; then
     mkdir -p "$(dirname "$config")"

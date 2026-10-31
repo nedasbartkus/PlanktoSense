@@ -1,4 +1,4 @@
-# Upstream PlanktoScope segmenter, containerised unchanged (code in src/segmenter).
+# Upstream PlanktoScope segmenter, containerised unchanged (code in segmenter/).
 # It uses the legacy paho client, configured with MQTT_HOSTNAME, and PLANKTOSCOPE_DATA_PATH.
 # Multi-arch (amd64/arm64): opencv-python-headless ships wheels for both.
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
@@ -15,8 +15,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libglib2.0-0 li
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app/segmenter
-COPY src/segmenter/pyproject.toml src/segmenter/uv.lock ./
+COPY segmenter/pyproject.toml segmenter/uv.lock ./
 RUN uv sync --frozen --no-install-project --no-default-groups
-COPY src/segmenter/ ./
+COPY segmenter/ ./
 
 CMD ["python", "main.py"]

@@ -89,12 +89,12 @@ if __name__ == "__main__":
     ThingService(select_hal(MockThing, RealThing)).run()
 ```
 
-The [root README](../README.md#adding-a-new-sensor-service) walks through the whole procedure, including the contract and compose.
+The [root README](../../README.md#adding-a-new-sensor-service) walks through the whole procedure, including the contract and compose.
 
 ## Tests
 
 ```sh
-uv run --project common pytest common/tests contract/tests
+uv run --project common pytest common/tests tests/contract
 # end-to-end against a real broker (e.g. `docker compose up -d mosquitto`):
 MQTT_TEST_HOST=localhost uv run --project common pytest common/tests
 ```

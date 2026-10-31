@@ -19,7 +19,7 @@ dependencies = [
     "aiomqtt>=2.4.0",
     "aiofiles>=24.1.0",
     "pillow>=12.0.0",
-    # PlanktoSense shared MQTT base class / HAL helpers (../../common)
+    # PlanktoSense shared MQTT base class / HAL helpers (../common)
     "planktosense-common",
 ]
 
@@ -61,7 +61,7 @@ package = false
 default-groups = ["dev", "hardware"]
 
 [tool.uv.sources]
-planktosense-common = { path = "../../common", editable = true }
+planktosense-common = { path = "../common", editable = true }
 pidng = { git = "https://github.com/schoolpost/PiDNG", rev = "84278351ca9b6fa0421aae5e0d02718c4a0be4cc" }
 
 [build-system]

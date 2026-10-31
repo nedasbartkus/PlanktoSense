@@ -5,7 +5,7 @@
 2. Every schema file is referenced by asyncapi.yaml (no orphans) and vice versa.
 3. Every MQTT topic used in the Python code exists as a channel.
 
-Run: uv run --project common pytest contract/tests
+Run from src/: uv run --project common pytest tests/contract
 """
 
 import ast
@@ -16,15 +16,15 @@ import pytest
 import yaml
 from planktosense_common.contract import Contract, schema_filename
 
-REPO = Path(__file__).resolve().parents[2]
-CONTRACT_DIR = REPO / "contract"
+SRC = Path(__file__).resolve().parents[2]
+CONTRACT_DIR = SRC / "contract"
 ASYNCAPI = yaml.safe_load((CONTRACT_DIR / "asyncapi.yaml").read_text())
 CONTRACT = Contract(CONTRACT_DIR)
 
 PYTHON_ROOTS = [
-    REPO / "common",
-    REPO / "src" / "controller",
-    REPO / "src" / "segmenter",
+    SRC / "common",
+    SRC / "controller",
+    SRC / "segmenter",
 ]
 TOPIC_ROOTS = (
     "actuator",
@@ -162,7 +162,7 @@ def python_topics() -> dict[str, set[str]]:
                 elif isinstance(node, ast.ClassDef):
                     topics |= _class_topics(node)
                 for topic in topics:
-                    found.setdefault(topic, set()).add(str(path.relative_to(REPO)))
+                    found.setdefault(topic, set()).add(str(path.relative_to(SRC)))
     return found
 
 

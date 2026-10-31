@@ -14,9 +14,9 @@ pH. **Skeleton**: the mock HAL produces fake data, the real HAL is a stub.
 | out | `data/ph` | `{"t", "values", "unit", "seq"}` |
 | out | `health/ph` (retained, Last Will) | `online` / `offline` |
 
-Schemas: [`contract/schemas/sensor.ph.json`](../../../contract/schemas/sensor.ph.json),
-[`status.ph.json`](../../../contract/schemas/status.ph.json),
-[`data.ph.json`](../../../contract/schemas/data.ph.json).
+Schemas: [`contract/schemas/sensor.ph.json`](../../contract/schemas/sensor.ph.json),
+[`status.ph.json`](../../contract/schemas/status.ph.json),
+[`data.ph.json`](../../contract/schemas/data.ph.json).
 
 `values`:
 
@@ -29,7 +29,7 @@ Schemas: [`contract/schemas/sensor.ph.json`](../../../contract/schemas/sensor.ph
 
 ## HAL
 
-[`hal.py`](./hal.py): `PhHAL(SensorHAL)` with `open()`, `close()`, `read() -> dict`,
+[`hal.py`](../../controller/ph/hal.py): `PhHAL(SensorHAL)` with `open()`, `close()`, `read() -> dict`,
 `calibrate(params)`, `get_configuration()`, `set_configuration(config)`.
 
 - `MockPh`: drifting values + noise, used with `HAL=mock` (default).

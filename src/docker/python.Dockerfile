@@ -1,4 +1,4 @@
-# Shared image for every Python service in src/controller (pump, focus, light, bubbler, imager,
+# Shared image for every Python service in controller/ (pump, focus, light, bubbler, imager,
 # oxygen, ph, salinity, pressure, optical, spectrometer, classifier, recorder).
 # compose.yaml picks the service with `command: python -m <service>.main`.
 #
@@ -6,7 +6,7 @@
 # builds on laptops and on the Rock 5B (RK3588, arm64). Cross-build on a laptop with:
 #   docker buildx build --platform linux/arm64,linux/amd64 -f docker/python.Dockerfile .
 #
-# Build context: the repository root (needs common/, contract/, src/controller/, src/default-configs/).
+# Build context: src/ (needs contract/, common/, controller/, default-configs/).
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
 # UV_GROUPS="" -> mock image (no Pi/hardware libraries). compose.hardware.yaml sets "hardware".
@@ -30,17 +30,17 @@ RUN if [ -n "$UV_GROUPS" ]; then \
       && rm -rf /var/lib/apt/lists/*; \
     fi
 
-WORKDIR /app/src/controller
+WORKDIR /app/controller
 
 # Dependencies first (cached layer), then the code.
 COPY common/ /app/common/
-COPY src/controller/pyproject.toml src/controller/uv.lock /app/src/controller/
+COPY controller/pyproject.toml controller/uv.lock /app/controller/
 RUN uv sync --frozen --no-install-project --no-default-groups \
       $(for g in $UV_GROUPS; do printf -- '--group %s ' "$g"; done)
 
 COPY contract/ /app/contract/
-COPY src/default-configs/ /app/src/default-configs/
-COPY src/controller/ /app/src/controller/
+COPY default-configs/ /app/default-configs/
+COPY controller/ /app/controller/
 COPY docker/entrypoint.sh /usr/local/bin/planktosense-entrypoint
 
 ENTRYPOINT ["planktosense-entrypoint"]

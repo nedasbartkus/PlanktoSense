@@ -14,9 +14,9 @@ Pressure (2 sensors). **Skeleton**: the mock HAL produces fake data, the real HA
 | out | `data/pressure` | `{"t", "values", "unit", "seq"}` |
 | out | `health/pressure` (retained, Last Will) | `online` / `offline` |
 
-Schemas: [`contract/schemas/sensor.pressure.json`](../../../contract/schemas/sensor.pressure.json),
-[`status.pressure.json`](../../../contract/schemas/status.pressure.json),
-[`data.pressure.json`](../../../contract/schemas/data.pressure.json).
+Schemas: [`contract/schemas/sensor.pressure.json`](../../contract/schemas/sensor.pressure.json),
+[`status.pressure.json`](../../contract/schemas/status.pressure.json),
+[`data.pressure.json`](../../contract/schemas/data.pressure.json).
 
 `values`:
 
@@ -29,7 +29,7 @@ Schemas: [`contract/schemas/sensor.pressure.json`](../../../contract/schemas/sen
 
 ## HAL
 
-[`hal.py`](./hal.py): `PressureHAL(SensorHAL)` with `open()`, `close()`, `read() -> dict`,
+[`hal.py`](../../controller/pressure/hal.py): `PressureHAL(SensorHAL)` with `open()`, `close()`, `read() -> dict`,
 `calibrate(params)`, `get_configuration()`, `set_configuration(config)`.
 
 - `MockPressure`: drifting values + noise, used with `HAL=mock` (default).

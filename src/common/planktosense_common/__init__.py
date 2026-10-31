@@ -2,7 +2,7 @@
 # Copyright PlanktoSense contributors, based on the PlanktoScope project.
 """Shared MQTT plumbing for PlanktoSense services.
 
-See common/README.md for the conventions this package implements.
+See docs/common.md for the conventions this package implements.
 """
 
 from .contract import Contract

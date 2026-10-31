@@ -14,11 +14,11 @@ How it differs from upstream PlanktoScope:
 | Processing | segmenter | segmenter, plus **classifier on the RK3588 NPU** (placeholder) |
 | Storage | files | files, plus a **SQLite** database (single writer) on NVMe |
 | Motors | TMC5160 (SPI) | **TMC2209 (UART)** |
-| MQTT | conventions in the code | the same conventions, extended and written down in [`contract/`](./contract) |
+| MQTT | conventions in the code | the same conventions, extended and written down in [`contract/`](./src/contract) |
 
 ## Topics
 
-Full contract: [`contract/asyncapi.yaml`](./contract/asyncapi.yaml) and the conventions in [`contract/README.md`](./contract/README.md).
+Full contract: [`contract/asyncapi.yaml`](./src/contract/asyncapi.yaml) and the conventions in [`contract/README.md`](./src/contract/README.md).
 
 | Topic | Purpose | QoS | Retain |
 |---|---|---|---|
@@ -43,6 +43,8 @@ Full contract: [`contract/asyncapi.yaml`](./contract/asyncapi.yaml) and the conv
 
 ## Running it
 
+Everything that runs on the board lives in [`src/`](./src). **Run all `just` and `docker compose` commands below from `src/`.**
+
 ### On a laptop (mock hardware)
 
 Requirements: Docker with the compose plugin, and [`just`](https://github.com/casey/just) (optional).
@@ -55,7 +57,7 @@ docker compose ps         # every service should be "healthy"
 ```
 
 - Every service starts with `HAL=mock`. Sensors start acquiring right away (`AUTOSTART=1`), so `data/#` fills immediately.
-- Data goes to `./data`; set `PLANKTOSENSE_DATA` to change that. The containers run as root, so the files in `./data` are owned by root.
+- Data goes to `src/data`; set `PLANKTOSENSE_DATA` to change that. The containers run as root, so the files in `src/data` are owned by root.
 - The broker is on `localhost:1883` (MQTT) and `localhost:9001` (WebSockets).
 
 Try a command with a reply (MQTT v5 request/response):
@@ -64,7 +66,7 @@ Try a command with a reply (MQTT v5 request/response):
 docker compose exec mosquitto mosquitto_rr -V 5 -t actuator/pump -e reply/me -m '{"action":"get-configuration"}'
 # {"result": {"pump_steps_per_ml": 3220}}
 docker compose exec mosquitto mosquitto_pub -t imager/image -m '{"action":"image","sleep":0.2,"volume":0.005,"nb_frame":3,"pump_direction":"FORWARD"}'
-# stop-flow in mock mode: imager -> pump -> JPEGs in ./data/img/...
+# stop-flow in mock mode: imager -> pump -> JPEGs in src/data/img/...
 ```
 
 Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `just test`; they need only `uv`, no broker and no hardware.
@@ -74,8 +76,8 @@ Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `j
 1. Run `./provisioning/setup.sh`.
    - It switches iptables to legacy *before* installing Docker, then installs Docker from Docker's apt repo with the compose and buildx plugins.
    - **Log out and back in afterwards** so the docker group membership applies.
-2. Point the data at the NVMe: `echo PLANKTOSENSE_DATA=/mnt/nvme/planktosense >> .env`.
-3. Uncomment the `devices:` you need in [`compose.hardware.yaml`](./compose.hardware.yaml). They're placeholders for UART (TMC2209), USB serial (PyroScience), FT232H, the camera and the NPU. No `privileged`.
+2. Point the data at the NVMe: `echo PLANKTOSENSE_DATA=/mnt/nvme/planktosense >> src/.env`.
+3. Uncomment the `devices:` you need in [`compose.hardware.yaml`](./src/compose.hardware.yaml). They're placeholders for UART (TMC2209), USB serial (PyroScience), FT232H, the camera and the NPU. No `privileged`.
 4. Run `just up`, which is `docker compose -f compose.yaml -f compose.hardware.yaml up -d --build`.
 
 With `HAL=real`, any device whose driver is still a stub publishes `status/<name>: {"status": "error", "detail": "not implemented: ..."}`, or replies with an error, and keeps running. The hardware image (`UV_GROUPS=hardware`) still lists Raspberry Pi libraries; replacing them is part of the Rock 5B TODOs.
@@ -126,13 +128,13 @@ Example: a `turbidity` sensor.
    - To add an action, write `async def handle_<action>(self, payload)`. A dash in the action becomes an underscore: `zero-offset` → `handle_zero_offset`.
    - Its return value becomes the reply's `result`. A `ValueError` it raises becomes `{"error": ...}`.
 4. **Contract:**
-   - Add the `sensor/turbidity`, `status/turbidity`, `data/turbidity` and `health/turbidity` channels, messages (with examples) and operations to [`contract/asyncapi.yaml`](./contract/asyncapi.yaml). Copy the oxygen entries.
-   - Add the schemas `contract/schemas/sensor.turbidity.json`, `status.turbidity.json` and `data.turbidity.json`. Copy the oxygen ones and change `values`.
+   - Add the `sensor/turbidity`, `status/turbidity`, `data/turbidity` and `health/turbidity` channels, messages (with examples) and operations to [`contract/asyncapi.yaml`](./src/contract/asyncapi.yaml). Copy the oxygen entries.
+   - Add the schemas `src/contract/schemas/sensor.turbidity.json`, `status.turbidity.json` and `data.turbidity.json`. Copy the oxygen ones and change `values`.
 5. **Tests:** adapt `tests/test_turbidity.py`, then run `just test`. The contract test fails if a topic in the code is missing from the contract.
 6. **Compose:**
-   - Add a service to [`compose.yaml`](./compose.yaml), copying `oxygen`: `command: ["python", "-m", "turbidity.main"]` plus the healthcheck line.
-   - Add it to `compose.hardware.yaml`, with its `devices:`.
-7. **Docs:** update the README in the service folder (purpose, topics, HAL, TODO, hardware notes) and the topic table above.
+   - Add a service to [`compose.yaml`](./src/compose.yaml), copying `oxygen`: `command: ["python", "-m", "turbidity.main"]` plus the healthcheck line.
+   - Add it to `src/compose.hardware.yaml`, with its `devices:`.
+7. **Docs:** add `src/docs/services/turbidity.md` (purpose, topics, HAL, TODO, hardware notes), link it from [`docs/services/README.md`](./src/docs/services/README.md), and update the topic table above.
 
 Actuators work the same way: subclass `Service` with `command_family = "actuator"` and implement `handle_<action>` methods. See [`pump/`](./src/controller/pump).
 
@@ -140,17 +142,19 @@ Actuators work the same way: subclass `Service` with `command_family = "actuator
 
 | Path | What |
 |---|---|
-| [`compose.yaml`](./compose.yaml), [`compose.hardware.yaml`](./compose.hardware.yaml) | the stack (mock default) and the Rock 5B override |
-| [`justfile`](./justfile) | `just mock / up / down / logs / sub / test / lint / build-arm64` |
-| [`broker/`](./broker) | Mosquitto config, ACL example, and how to enable auth |
-| [`contract/`](./contract) | AsyncAPI 3.0, JSON Schemas, contract tests |
-| [`common/`](./common) | `planktosense_common`: the `Service` / `SensorService` base, HAL selection, validation, healthcheck |
-| [`docker/`](./docker) | the shared Python service image, the segmenter image, the entrypoint |
+| [`src/compose.yaml`](./src/compose.yaml), [`src/compose.hardware.yaml`](./src/compose.hardware.yaml) | the stack (mock default) and the Rock 5B override |
+| [`src/justfile`](./src/justfile) | `just mock / up / down / logs / sub / test / lint / build-arm64` |
+| [`src/broker/`](./src/broker) | Mosquitto config, ACL example, and how to enable auth |
+| [`src/contract/`](./src/contract) | the MQTT spec: AsyncAPI 3.0 and JSON Schemas |
+| [`src/docs/`](./src/docs) | [`common.md`](./src/docs/common.md) (base library) and [`services/`](./src/docs/services) (one page per service) |
+| [`src/docker/`](./src/docker) | the shared Python service image, the segmenter image, the entrypoint |
 | [`provisioning/setup.sh`](./provisioning/setup.sh) | Rock 5B host setup (iptables-legacy, Docker CE) |
-| [`src/controller/`](./src/controller) | one folder per service: `main.py`, `hal.py`, `README.md`, `tests/` |
+| [`src/common/`](./src/common) | `planktosense_common`: the `Service` / `SensorService` base, HAL selection, validation, healthcheck |
+| [`src/controller/`](./src/controller) | one folder per service: `main.py`, `hal.py`, `tests/` |
+| [`src/tests/contract/`](./src/tests/contract) | contract tests |
 | [`src/segmenter/`](./src/segmenter) | upstream segmenter (unchanged, containerised) |
 | `src/backend/`, `src/frontend/`, `src/node-red/`, `src/lib/` | upstream Node code (`lib/mqtt.js`, `lib/scope.js`); not containerised yet, frontend tech TBD |
-| `src/os/`, `src/justfile`, `src/**/*.service` | upstream Raspberry Pi / systemd setup, marked "TODO Adjust to Rock 5B" |
+| `src/os/`, the top of `src/justfile`, `src/**/*.service` | upstream Raspberry Pi / systemd setup, marked "TODO Adjust to Rock 5B" |
 | `src/default-configs/` | upstream `hardware.json` / `config.json` defaults (seeds `/data/config/hardware.json`) |
 | `hardware/`, `Spec.kicad_*` | PCB (KiCad) |
 

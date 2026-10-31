@@ -14,9 +14,9 @@ Salinity / conductivity. **Skeleton**: the mock HAL produces fake data, the real
 | out | `data/salinity` | `{"t", "values", "unit", "seq"}` |
 | out | `health/salinity` (retained, Last Will) | `online` / `offline` |
 
-Schemas: [`contract/schemas/sensor.salinity.json`](../../../contract/schemas/sensor.salinity.json),
-[`status.salinity.json`](../../../contract/schemas/status.salinity.json),
-[`data.salinity.json`](../../../contract/schemas/data.salinity.json).
+Schemas: [`contract/schemas/sensor.salinity.json`](../../contract/schemas/sensor.salinity.json),
+[`status.salinity.json`](../../contract/schemas/status.salinity.json),
+[`data.salinity.json`](../../contract/schemas/data.salinity.json).
 
 `values`:
 
@@ -30,7 +30,7 @@ Schemas: [`contract/schemas/sensor.salinity.json`](../../../contract/schemas/sen
 
 ## HAL
 
-[`hal.py`](./hal.py): `SalinityHAL(SensorHAL)` with `open()`, `close()`, `read() -> dict`,
+[`hal.py`](../../controller/salinity/hal.py): `SalinityHAL(SensorHAL)` with `open()`, `close()`, `read() -> dict`,
 `calibrate(params)`, `get_configuration()`, `set_configuration(config)`.
 
 - `MockSalinity`: drifting values + noise, used with `HAL=mock` (default).

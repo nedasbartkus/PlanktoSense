@@ -1,5 +1,5 @@
-# PlanktoSense: services run in Docker (see ../../compose.yaml, `just mock` / `just up` at the
-# repo root). These upstream targets install systemd units on a Raspberry Pi.
+# PlanktoSense: services run in Docker (see ../compose.yaml, `just mock` / `just up` at the
+# src/ folder). These upstream targets install systemd units on a Raspberry Pi.
 setup:
     # TODO: Adjust to Rock 5B
     # required for python-picamera2

@@ -14,9 +14,9 @@ Optical absorbance (3 photodiodes + 620 nm LEDs). **Skeleton**: the mock HAL pro
 | out | `data/optical` | `{"t", "values", "unit", "seq"}` |
 | out | `health/optical` (retained, Last Will) | `online` / `offline` |
 
-Schemas: [`contract/schemas/sensor.optical.json`](../../../contract/schemas/sensor.optical.json),
-[`status.optical.json`](../../../contract/schemas/status.optical.json),
-[`data.optical.json`](../../../contract/schemas/data.optical.json).
+Schemas: [`contract/schemas/sensor.optical.json`](../../contract/schemas/sensor.optical.json),
+[`status.optical.json`](../../contract/schemas/status.optical.json),
+[`data.optical.json`](../../contract/schemas/data.optical.json).
 
 `values`:
 
@@ -33,7 +33,7 @@ Mock configuration keys (set with `set-configuration`): `led_on`, `led_current_m
 
 ## HAL
 
-[`hal.py`](./hal.py): `OpticalHAL(SensorHAL)` with `open()`, `close()`, `read() -> dict`,
+[`hal.py`](../../controller/optical/hal.py): `OpticalHAL(SensorHAL)` with `open()`, `close()`, `read() -> dict`,
 `calibrate(params)`, `get_configuration()`, `set_configuration(config)`.
 
 - `MockOptical`: drifting values + noise, used with `HAL=mock` (default).

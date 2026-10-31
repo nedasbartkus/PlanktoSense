@@ -12,5 +12,6 @@ fp-info-cache
 __pycache__/
 .pytest_cache/
 .ruff_cache/
-broker/passwd
-broker/acl
+src/broker/passwd
+src/broker/acl
+.env

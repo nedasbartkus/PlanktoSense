@@ -1,6 +1,6 @@
 # controller.recorder
 
-The **single writer** to the PlanktoSense SQLite database (`/data/planktosense.db`, WAL mode, so other processes can read at the same time). It subscribes to `data/#` and `status/#`. **This is a stub:** it opens the database and applies the draft [`schema.sql`](./schema.sql), but it only counts messages; the INSERTs are TODO.
+The **single writer** to the PlanktoSense SQLite database (`/data/planktosense.db`, WAL mode, so other processes can read at the same time). It subscribes to `data/#` and `status/#`. **This is a stub:** it opens the database and applies the draft [`schema.sql`](../../controller/recorder/schema.sql), but it only counts messages; the INSERTs are TODO.
 
 No other service may write to the database. Services publish on MQTT, and the recorder persists.
 
@@ -16,7 +16,7 @@ No other service may write to the database. Services publish on MQTT, and the re
 
 ## Store ("HAL")
 
-The recorder has no hardware, so its "HAL" is the storage backend in [`hal.py`](./hal.py):
+The recorder has no hardware, so its "HAL" is the storage backend in [`hal.py`](../../controller/recorder/hal.py):
 - `RecorderStore` with `add_measurement`, `add_status`, `add_spectrum_chunk`, `describe`.
 - `RECORDER_STORE=sqlite` (default) → `SqliteStore`. The path is `RECORDER_DB` (default `$PLANKTOSENSE_DATA_PATH/planktosense.db`).
 - `RECORDER_STORE=memory` → `MemoryStore`, for tests.

@@ -3,7 +3,6 @@ name = "planktosense-common"
 version = "0.1.0"
 description = "Shared MQTT service base class, HAL helpers and contract validation for PlanktoSense"
 requires-python = ">=3.11"
-readme = "README.md"
 license = "GPL-3.0-or-later"
 dependencies = [
     "aiomqtt>=2.4.0,<3",

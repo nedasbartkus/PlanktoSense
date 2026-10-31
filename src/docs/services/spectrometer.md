@@ -31,7 +31,7 @@ The broker also enforces a 256 KiB `max_packet_size`.
 
 ## HAL
 
-[`hal.py`](./hal.py) `SpectrometerHAL`:
+[`hal.py`](../../controller/spectrometer/hal.py) `SpectrometerHAL`:
 - `wavelengths() -> list[nm]`
 - `read_chunk(directory) -> Chunk(path, t_start, t_end, n_spectra, last_spectrum)`
 - `calibrate`, `get_configuration`, `set_configuration`

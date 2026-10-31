@@ -5,7 +5,7 @@
 #
 # Usage (on the Rock, as a sudo-capable user):
 #   ./provisioning/setup.sh
-# Then LOG OUT AND BACK IN (or reboot) so the docker group applies, and run `just up` in the repo.
+# Then LOG OUT AND BACK IN (or reboot) so the docker group applies, and run `just up` in src/.
 #
 # TODO: later replace this with a proper provisioning workflow (image build / ansible) instead of
 # running it over an SSH session.
@@ -53,7 +53,7 @@ sudo systemctl enable --now docker
 echo "==> Adding $USER to the docker group"
 sudo usermod -aG docker "$USER"
 
-# `just` runs the repo's task targets (just up / down / logs / mock / test).
+# `just` runs the task targets in src/justfile (just up / down / logs / mock / test).
 if ! command -v just >/dev/null 2>&1; then
     sudo apt-get install -y just || echo "!! 'just' not in apt; see https://github.com/casey/just#installation"
 fi
@@ -65,7 +65,7 @@ Done. Next steps:
      Check with: docker run --rm hello-world
   2. Mount the NVMe SSD and point the stack at it, e.g.
        sudo mkdir -p /mnt/nvme/planktosense && sudo chown "$USER" /mnt/nvme/planktosense
-       echo 'PLANKTOSENSE_DATA=/mnt/nvme/planktosense' >> .env    # in the repo root
+       echo 'PLANKTOSENSE_DATA=/mnt/nvme/planktosense' >> .env    # in src/
      TODO: add the fstab entry for the NVMe (by UUID) once the disk layout is fixed.
-  3. In the repo: just up     (real hardware)   or   just mock   (mock data)
+  3. In src/: just up     (real hardware)   or   just mock   (mock data)
 EOF
