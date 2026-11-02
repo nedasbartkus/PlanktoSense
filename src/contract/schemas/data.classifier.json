@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.classifier.json",
+  "title": "data/classifier",
+  "allOf": [
+    {
+      "$ref": "_defs.json#/$defs/dataEnvelope"
+    }
+  ],
+  "properties": {
+    "values": {
+      "type": "object",
+      "required": [
+        "label",
+        "confidence"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    }
+  }
+}

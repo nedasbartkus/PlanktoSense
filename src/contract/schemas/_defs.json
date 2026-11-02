@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/_defs.json",
+  "title": "Shared definitions",
+  "$defs": {
+    "isoTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp in UTC, e.g. 2026-10-29T12:00:00.000Z"
+    },
+    "serviceState": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "starting",
+        "running",
+        "stopping",
+        "error"
+      ]
+    },
+    "serviceStatus": {
+      "type": "object",
+      "description": "status/<name> payload for PlanktoSense services (retained).",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/serviceState"
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "measurementValue": {
+      "oneOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      ]
+    },
+    "dataEnvelope": {
+      "type": "object",
+      "description": "data/<name> measurement envelope.",
+      "required": [
+        "t",
+        "values",
+        "unit",
+        "seq"
+      ],
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/isoTime"
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/measurementValue"
+          }
+        },
+        "unit": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Per-topic counter, restarts at 0 when the service restarts."
+        }
+      },
+      "additionalProperties": false
+    },
+    "sensorCommand": {
+      "type": "object",
+      "description": "sensor/<name> command. Device-specific parameters for calibrate and set-configuration are passed as extra top-level keys (same style as upstream actuator/pump set-configuration).",
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "start",
+            "stop",
+            "calibrate",
+            "get-configuration",
+            "set-configuration",
+            "status"
+          ]
+        },
+        "sample_interval": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": true
+    },
+    "legacyMotorStatus": {
+      "type": "object",
+      "description": "Upstream status/pump and status/focus payload.",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "Started",
+            "Done",
+            "Interrupted",
+            "Ready"
+          ]
+        },
+        "duration": {
+          "type": "number",
+          "description": "Expected duration in s."
+        }
+      },
+      "additionalProperties": true
+    },
+    "legacyOnOffStatus": {
+      "type": "object",
+      "description": "Upstream status/light and status/bubbler payload.",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "On",
+            "Off"
+          ]
+        },
+        "value": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "onOffCommand": {
+      "type": "object",
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "on",
+            "off",
+            "save",
+            "status"
+          ]
+        },
+        "value": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,2 +1,165 @@
 # PlanktoSense
-5th semester Expert in Teams project.
+
+PlanktoSense is the 5th-semester *Expert in Teams* project at SDU, part of the Interreg
+**RECOVER** project. It extends the open-source [PlanktoScope](https://github.com/fairscope/PlanktoScope)
+(FairScope, GPL-3.0) from a plankton imager into a multi-sensor water-monitoring instrument.
+
+How it differs from upstream PlanktoScope:
+
+| | PlanktoScope (upstream) | PlanktoSense |
+|---|---|---|
+| Computer | Raspberry Pi 4/5 | **Radxa Rock 5B** (RK3588, ARM64, Radxa Debian) |
+| Deployment | systemd units, `just setup` | **Docker Compose**, one container per service |
+| Sensors | camera only | camera, plus **O₂/temperature, pH, salinity, pressure, optical absorbance, spectrometer** |
+| Processing | segmenter | segmenter, plus **classifier on the RK3588 NPU** (placeholder) |
+| Storage | files | files, plus a **SQLite** database (single writer) on NVMe |
+| Motors | TMC5160 (SPI) | **TMC2209 (UART)** |
+| MQTT | conventions in the code | the same conventions, extended and written down in [`contract/`](./src/contract) |
+
+## Topics
+
+Full contract: [`contract/asyncapi.yaml`](./src/contract/asyncapi.yaml) and the conventions in [`contract/README.md`](./src/contract/README.md).
+
+| Topic | Purpose | QoS | Retain |
+|---|---|---|---|
+| `actuator/<name>` | commands to things that move or emit, `{"action": ...}`, with MQTT v5 request/response | 1 | no |
+| `sensor/<name>` | commands to measuring devices: start, stop, calibrate, get/set-configuration | 1 | no |
+| `status/<name>` | current state; new services use `idle\|starting\|running\|stopping\|error` + `detail` | 1 | yes |
+| `data/<name>` | measurements `{"t", "values", "unit", "seq"}` | 0 | no |
+| `health/<name>` | `online` / `offline` (MQTT Last Will) | 1 | yes |
+
+| Service | Commands in | Out |
+|---|---|---|
+| pump | `actuator/pump` (upstream) | `status/pump`, `health/pump` |
+| focus | `actuator/focus` (upstream) | `status/focus`, `health/focus` |
+| light | `light` (upstream), `actuator/light` | `status/light`, `led-operating-time`, `health/light` |
+| bubbler | `actuator/bubbler` (upstream) | `status/bubbler`, `health/bubbler` |
+| imager | `imager/image`, `imager/image/update_config` (upstream) | `status/imager`, `actuator/pump`, `health/imager` |
+| segmenter | `segmenter/segment` (upstream) | `status/segmenter`, `status/segmenter/object_id`, `status/segmenter/metric` |
+| oxygen, ph, salinity, pressure, optical, classifier | `sensor/<name>` | `status/<name>`, `data/<name>`, `health/<name>` |
+| spectrometer | `sensor/spectrometer` | `status/…`, `data/spectrometer/chunk`, `data/spectrometer/preview`, `health/…` |
+| recorder | `sensor/recorder`, plus it subscribes to `data/#` and `status/#` | `status/recorder`, `health/recorder` |
+| backend / frontend (upstream Node, not containerised yet) | `factory/*`, `config/wifis*`, `software-updater*`, `led-operating-time` | — |
+
+## Running it
+
+Everything that runs on the board lives in [`src/`](./src). **Run all `just` and `docker compose` commands below from `src/`.**
+
+### On a laptop (mock hardware)
+
+Requirements: Docker with the compose plugin, and [`just`](https://github.com/casey/just) (optional).
+
+```sh
+just mock                 # = docker compose up --build   (Ctrl-C to stop)
+# in another terminal: watch the mock data
+just sub 'data/#'         # = docker compose exec mosquitto mosquitto_sub -v -t 'data/#'
+docker compose ps         # every service should be "healthy"
+```
+
+- Every service starts with `HAL=mock`. Sensors start acquiring right away (`AUTOSTART=1`), so `data/#` fills immediately.
+- Data goes to `src/data`; set `PLANKTOSENSE_DATA` to change that. The containers run as root, so the files in `src/data` are owned by root.
+- The broker is on `localhost:1883` (MQTT) and `localhost:9001` (WebSockets).
+
+Try a command with a reply (MQTT v5 request/response):
+
+```sh
+docker compose exec mosquitto mosquitto_rr -V 5 -t actuator/pump -e reply/me -m '{"action":"get-configuration"}'
+# {"result": {"pump_steps_per_ml": 3220}}
+docker compose exec mosquitto mosquitto_pub -t imager/image -m '{"action":"image","sleep":0.2,"volume":0.005,"nb_frame":3,"pump_direction":"FORWARD"}'
+# stop-flow in mock mode: imager -> pump -> JPEGs in src/data/img/...
+```
+
+Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `just test`; they need only `uv`, no broker and no hardware.
+
+### On the Rock 5B (real hardware)
+
+1. Run `./provisioning/setup.sh`.
+   - It switches iptables to legacy *before* installing Docker, then installs Docker from Docker's apt repo with the compose and buildx plugins.
+   - **Log out and back in afterwards** so the docker group membership applies.
+2. Point the data at the NVMe: `echo PLANKTOSENSE_DATA=/mnt/nvme/planktosense >> src/.env`.
+3. Uncomment the `devices:` you need in [`compose.hardware.yaml`](./src/compose.hardware.yaml). They're placeholders for UART (TMC2209), USB serial (PyroScience), FT232H, the camera and the NPU. No `privileged`.
+4. Run `just up`, which is `docker compose -f compose.yaml -f compose.hardware.yaml up -d --build`.
+
+With `HAL=real`, any device whose driver is still a stub publishes `status/<name>: {"status": "error", "detail": "not implemented: ..."}`, or replies with an error, and keeps running. The hardware image (`UV_GROUPS=hardware`) still lists Raspberry Pi libraries; replacing them is part of the Rock 5B TODOs.
+
+Cross-build arm64 images on a laptop with `just build-arm64` (needs docker buildx).
+
+## Adding a new sensor service
+
+Example: a `turbidity` sensor.
+
+1. **Create the service folder** `src/controller/turbidity/`. The easiest start is a copy of `oxygen/`: `cp -r src/controller/oxygen src/controller/turbidity`.
+2. **`hal.py`:** define the interface and both implementations.
+   ```python
+   from planktosense_common import SensorHAL
+
+   class TurbidityHAL(SensorHAL):
+       """read() returns {"turbidity": NTU}."""
+
+   class MockTurbidity(TurbidityHAL):
+       def read(self):
+           return {"turbidity": 1.3}
+
+   class RealTurbidity(TurbidityHAL):
+       def open(self):
+           import serial  # lazy import: mock mode must not need driver libraries
+           ...
+
+       def read(self):
+           raise NotImplementedError("RealTurbidity.read")  # TODO(turbidity): driver
+   ```
+   Optional overrides: `calibrate(params)`, `get_configuration()`, `set_configuration(config)`, `close()`.
+3. **`main.py`:** declare the service. Topics come from `name`.
+   ```python
+   from planktosense_common import SensorService, select_hal
+   from .hal import MockTurbidity, RealTurbidity
+
+   class TurbidityService(SensorService):
+       name = "turbidity"            # sensor/turbidity, status/turbidity, data/turbidity, health/turbidity
+       units = {"turbidity": "NTU"}
+       default_sample_interval = 1.0
+
+   def main():
+       TurbidityService(select_hal(MockTurbidity, RealTurbidity)).run()
+
+   if __name__ == "__main__":
+       main()
+   ```
+   - To add an action, write `async def handle_<action>(self, payload)`. A dash in the action becomes an underscore: `zero-offset` → `handle_zero_offset`.
+   - Its return value becomes the reply's `result`. A `ValueError` it raises becomes `{"error": ...}`.
+4. **Contract:**
+   - Add the `sensor/turbidity`, `status/turbidity`, `data/turbidity` and `health/turbidity` channels, messages (with examples) and operations to [`contract/asyncapi.yaml`](./src/contract/asyncapi.yaml). Copy the oxygen entries.
+   - Add the schemas `src/contract/schemas/sensor.turbidity.json`, `status.turbidity.json` and `data.turbidity.json`. Copy the oxygen ones and change `values`.
+5. **Tests:** adapt `tests/test_turbidity.py`, then run `just test`. The contract test fails if a topic in the code is missing from the contract.
+6. **Compose:**
+   - Add a service to [`compose.yaml`](./src/compose.yaml), copying `oxygen`: `command: ["python", "-m", "turbidity.main"]` plus the healthcheck line.
+   - Add it to `src/compose.hardware.yaml`, with its `devices:`.
+7. **Docs:** add `src/docs/services/turbidity.md` (purpose, topics, HAL, TODO, hardware notes), link it from [`docs/services/README.md`](./src/docs/services/README.md), and update the topic table above.
+
+Actuators work the same way: subclass `Service` with `command_family = "actuator"` and implement `handle_<action>` methods. See [`pump/`](./src/controller/pump).
+
+## Repository map
+
+| Path | What |
+|---|---|
+| [`src/compose.yaml`](./src/compose.yaml), [`src/compose.hardware.yaml`](./src/compose.hardware.yaml) | the stack (mock default) and the Rock 5B override |
+| [`src/justfile`](./src/justfile) | `just mock / up / down / logs / sub / test / lint / build-arm64` |
+| [`src/broker/`](./src/broker) | Mosquitto config, ACL example, and how to enable auth |
+| [`src/contract/`](./src/contract) | the MQTT spec: AsyncAPI 3.0 and JSON Schemas |
+| [`src/docs/`](./src/docs) | [`common.md`](./src/docs/common.md) (base library) and [`services/`](./src/docs/services) (one page per service) |
+| [`src/docker/`](./src/docker) | the shared Python service image, the segmenter image, the entrypoint |
+| [`provisioning/setup.sh`](./provisioning/setup.sh) | Rock 5B host setup (iptables-legacy, Docker CE) |
+| [`src/common/`](./src/common) | `planktosense_common`: the `Service` / `SensorService` base, HAL selection, validation, healthcheck |
+| [`src/controller/`](./src/controller) | one folder per service: `main.py`, `hal.py`, `tests/` |
+| [`src/tests/contract/`](./src/tests/contract) | contract tests |
+| [`src/segmenter/`](./src/segmenter) | upstream segmenter (unchanged, containerised) |
+| `src/backend/`, `src/frontend/`, `src/node-red/`, `src/lib/` | upstream Node code (`lib/mqtt.js`, `lib/scope.js`); not containerised yet, frontend tech TBD |
+| `src/os/`, the top of `src/justfile`, `src/**/*.service` | upstream Raspberry Pi / systemd setup, marked "TODO Adjust to Rock 5B" |
+| `src/default-configs/` | upstream `hardware.json` / `config.json` defaults (seeds `/data/config/hardware.json`) |
+| `hardware/`, `Spec.kicad_*` | PCB (KiCad) |
+
+## Credits and license
+
+PlanktoSense is built on the [PlanktoScope](https://www.planktoscope.org) software by FairScope and the PlanktoScope community. See Pollina et al. 2022, [*PlanktoScope: Affordable Modular Quantitative Imaging Platform for Citizen Oceanography*](https://doi.org/10.3389/fmars.2022.949428). The upstream code under `src/` keeps its copyright and license headers.
+
+The software is released under **GPL-3.0-or-later**, as upstream is. See [`src/README.md`](./src/README.md#license-information) for the hardware (CERN-OHL-S-2.0) and documentation (CC-BY-SA 4.0) licenses inherited from upstream.

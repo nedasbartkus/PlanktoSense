@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/actuator.focus.json",
+  "title": "actuator/focus command (upstream)",
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "move",
+        "stop",
+        "status"
+      ]
+    },
+    "direction": {
+      "enum": [
+        "UP",
+        "DOWN"
+      ]
+    },
+    "distance": {
+      "type": "number",
+      "description": "mm, max 45"
+    },
+    "speed": {
+      "type": "number",
+      "description": "mm/s, optional"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "move"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "direction",
+          "distance"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": true
+}

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/status.imager.json",
+  "title": "status/imager (upstream)",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "description": "Free text upstream: Starting up, Ready, Started, Busy, Done, Paused, Resumed, Interrupted, Config updated, Camera settings updated, Dead, Error..., Image N/M saved..."
+        }
+      },
+      "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "const": "capture"
+        },
+        "jpeg": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dng": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "description": "Stop-flow progress, published after each saved frame (no 'status' key).",
+      "properties": {
+        "type": {
+          "const": "progress"
+        },
+        "path": {
+          "type": "string"
+        },
+        "current": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import socket
 from typing import Any, cast
 
@@ -7,7 +8,10 @@ import aiofiles
 import aiomqtt
 import paho
 
-HARDWARE_CONFIG_PATH = "/home/pi/PlanktoScope/hardware.json" # TODO Adjust to Rock 5B
+# TODO(rock5b): pick the final location; compose sets /data/config/hardware.json
+HARDWARE_CONFIG_PATH = os.environ.get(
+    "PLANKTOSCOPE_HARDWARE_CONFIG", "/home/pi/PlanktoScope/hardware.json"
+)
 hardwre_config_lock = asyncio.Lock()
 
 
@@ -41,6 +45,8 @@ async def get_hat_version() -> float | None:
         return None
 
 
+# Legacy reply helper (raw result, not wrapped). Services on planktosense_common.Service
+# reply through the base class instead; kept for any upstream caller still using it.
 async def mqtt_reply(
     client: aiomqtt.Client, message: aiomqtt.Message, response: dict[str, Any] | None = {}
 ) -> None:

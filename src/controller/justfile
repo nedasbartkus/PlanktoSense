@@ -1,3 +1,5 @@
+# PlanktoSense: services run in Docker (see ../compose.yaml, `just mock` / `just up` at the
+# src/ folder). These upstream targets install systemd units on a Raspberry Pi.
 setup:
     # TODO: Adjust to Rock 5B
     # required for python-picamera2
@@ -7,7 +9,7 @@ setup:
     uv sync --no-group dev
     just --justfile bubbler/justfile setup
     just --justfile light/justfile setup
-    just --justfile display/justfile setup
+    # display (e-paper) removed in PlanktoSense
     just --justfile pump/justfile setup
     just --justfile focus/justfile setup
     just --justfile imager/justfile setup
@@ -20,3 +22,7 @@ format:
 
 test:
     uv run poe check
+
+# PlanktoSense service tests in mock mode (no hardware libraries needed)
+test-mock:
+    uv run --no-default-groups --group dev pytest

@@ -4,12 +4,19 @@
 import os
 import typing
 
-import libcamera  # type: ignore
 import loguru
-import picamera2  # type: ignore
-from picamera2 import encoders, outputs
-from picamera2.platform import Platform, get_platform  # type: ignore
 from readerwriterlock import rwlock
+
+# PlanktoSense: picamera2/libcamera only exist on a Raspberry Pi. Guard the imports so the
+# settings types below stay importable with HAL=mock (imager/hal.py MockCamera) on laptops and
+# on the Rock 5B. PiCamera itself still requires them. TODO(imager): Rock 5B camera stack.
+try:
+    import libcamera  # type: ignore
+    import picamera2  # type: ignore
+    from picamera2 import encoders, outputs
+    from picamera2.platform import Platform, get_platform  # type: ignore
+except ImportError:
+    libcamera = picamera2 = encoders = outputs = Platform = get_platform = None
 
 # The width & height (in pixels) of camera preview; defaults to the max allowed size for the
 # camera sensor:
@@ -20,7 +27,7 @@ preview_size = None
 # See supported levels with
 # v4l2-ctl -D -d /dev/video11 -l -L
 # https://en.wikipedia.org/wiki/Advanced_Video_Coding#Levels
-if get_platform() == Platform.VC4:
+if get_platform is not None and get_platform() == Platform.VC4:
     preview_size = (1440, 1080)
 # we use 1920x1440 on RPI5 as it doesn't have hardware encoder and we want to limit bandwidth
 # and keep the software encoder resource usage in check

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.oxygen.json",
+  "title": "data/oxygen",
+  "allOf": [
+    {
+      "$ref": "_defs.json#/$defs/dataEnvelope"
+    }
+  ],
+  "properties": {
+    "values": {
+      "type": "object",
+      "required": [
+        "o2",
+        "temperature"
+      ],
+      "properties": {
+        "o2": {
+          "type": "number"
+        },
+        "temperature": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}

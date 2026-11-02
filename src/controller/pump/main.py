@@ -1,210 +1,122 @@
 # TODO Adjust to Rock 5B
-import asyncio
-import json
-import signal
-from pprint import pprint
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright PlanktoScope project contributors; PlanktoSense contributors.
+"""Pump controller: actuator/pump -> status/pump.
 
-import aiomqtt
+Same topics and payloads as upstream PlanktoScope (lib/scope.js and the imager's
+_PumpClient depend on them). Ported onto planktosense_common.Service; the motor driver
+now sits behind pump/hal.py.
+"""
+
+import asyncio
+import sys
+from typing import Any
+
+from loguru import logger
+from planktosense_common import Service, select_hal
 
 import helpers
-from motor.motor import Motor
 
-"""Step forward"""
-FORWARD = 1
-""""Step backward"""
-BACKWARD = 2
-
-pump_steps_per_ml = None
-pump_max_speed = None
-
-# TMC5160 velocity conversion factor
-# The TMC5160 uses internal velocity units: actual_velocity = VMAX * (fCLK / 2^24)
-# With internal oscillator (~12 MHz), we need to multiply desired speed by 2^24/fCLK
-TMC5160_VELOCITY_FACTOR = 1.398
-
-pump_started = False
-
-pump_stepper = Motor(pin=23, spi_bus=0, spi_device=0)
-pump_stepper.acceleration = 2000
-pump_stepper.deceleration = pump_stepper.acceleration
-
-client = None
-loop = asyncio.new_event_loop()
+from .hal import MockPump, PumpHAL, RealPump
 
 
-async def start() -> None:
-    global pump_steps_per_ml, pump_max_speed, client
+class PumpService(Service):
+    name = "pump"
+    command_family = "actuator"
 
-    hardware_config = None
-    try:
-        hardware_config = await helpers.read_hardware_config()
-    except FileNotFoundError:
-        return None
+    hal: PumpHAL
 
-    pump_steps_per_ml = hardware_config.get("pump_steps_per_ml")
-    pump_max_speed = hardware_config.get("pump_max_speed")
+    def __init__(self, hal: PumpHAL) -> None:
+        super().__init__(hal)
+        self.pump_steps_per_ml: float | None = None
+        self.pump_max_speed: float | None = None
+        self.pump_started = False
 
-    if pump_steps_per_ml is None or pump_max_speed is None:
-        return None
+    async def on_startup(self) -> None:
+        try:
+            hardware_config = await helpers.read_hardware_config()
+        except FileNotFoundError:
+            # Upstream behaviour: without hardware.json the pump process exits.
+            logger.error(f"{helpers.HARDWARE_CONFIG_PATH} not found, exiting")
+            sys.exit(1)
 
-    pump_stepper.speed = int(
-        pump_max_speed * pump_steps_per_ml * 256 / 60 * TMC5160_VELOCITY_FACTOR
-    )
+        self.pump_steps_per_ml = hardware_config.get("pump_steps_per_ml")
+        self.pump_max_speed = hardware_config.get("pump_max_speed")
+        if self.pump_steps_per_ml is None or self.pump_max_speed is None:
+            logger.error("pump_steps_per_ml / pump_max_speed missing from hardware.json, exiting")
+            sys.exit(1)
 
-    client = aiomqtt.Client(hostname="localhost", port=1883, protocol=aiomqtt.ProtocolVersion.V5)
-    task_group = asyncio.TaskGroup()
-    async with client, task_group:
-        _ = await asyncio.gather(
-            client.subscribe("actuator/pump"),
-            # publish_status(),
-        )
-        async for message in client.messages:
-            task_group.create_task(handle_message(message))
+        self.hal.configure(self.pump_steps_per_ml, self.pump_max_speed)
 
+    async def on_shutdown(self) -> None:
+        await self.handle_stop({})
 
-async def handle_message(message) -> None:
-    if not message.topic.matches("actuator/pump"):
-        return
+    async def handle_move(self, payload: dict[str, Any]) -> None:
+        try:
+            direction = payload["direction"]
+            volume = float(payload["volume"])
+            flowrate = float(payload["flowrate"])
+        except (KeyError, TypeError, ValueError) as e:
+            raise ValueError(f"move needs direction, volume and flowrate: {e!r}") from e
 
-    payload = None
-    try:
-        payload = json.loads(message.payload.decode("utf-8"))
-        assert isinstance(payload, dict)
-    except Exception:
-        return
-    pprint(payload)
+        if flowrate == 0:
+            raise ValueError("flowrate must not be 0")
 
-    action = payload.get("action")
-    response = None
-    if action is not None:
-        response = await handle_action(action, payload)
+        await self.pump(direction, volume, flowrate)
 
-    if client is not None:
-        await helpers.mqtt_reply(client, message, response)
+    async def pump(self, direction: str, volume: float, flowrate: float) -> None:
+        """Moves the pump stepper
 
+        Args:
+            direction (string): direction of the pumping
+            volume (float): volume to pump, in mL
+            speed (float): speed of pumping, in mL/min. Defaults to pump_max_speed.
+        """
+        assert self.pump_steps_per_ml is not None
+        assert self.pump_max_speed is not None
 
-async def handle_action(action: str, payload) -> dict | None:
-    if action == "move":
-        await startPump(payload)
-    elif action == "stop":
-        await stopPump()
-    elif action == "set-configuration":
-        await setConfiguration(payload)
-    elif action == "get-configuration":
-        return await getConfiguration()
+        # Validation of inputs
+        if direction not in ["FORWARD", "BACKWARD"]:
+            raise ValueError(f"direction must be FORWARD or BACKWARD, got {direction!r}")
 
+        if flowrate > self.pump_max_speed:
+            flowrate = self.pump_max_speed
 
-async def startPump(payload: dict) -> None:
-    direction = None
-    volume = None
-    flowrate = None
+        self.pump_started = True
+        duration = await asyncio.to_thread(self.hal.move, direction, volume, flowrate)
+        await self.publish_legacy_status({"status": "Started", "duration": duration})
 
-    try:
-        direction = payload["direction"]
-        volume = float(payload["volume"])
-        flowrate = float(payload["flowrate"])
-    except Exception:
-        # FIXME: add error handling
-        return
+        # Upstream behaviour kept: after "stop" the HAL reports at_goal, so "Done" still
+        # follows "Interrupted" (lib/scope.js pump() waits for "Done").
+        while not await asyncio.to_thread(self.hal.at_goal):
+            await asyncio.sleep(0.01)
 
-    if flowrate == 0:
-        # FIXME: add error handling
-        return
+        self.pump_started = False
+        await asyncio.to_thread(self.hal.release)
+        await self.publish_legacy_status({"status": "Done"})
 
-    await pump(direction, volume, flowrate)
+    async def handle_stop(self, payload: dict[str, Any]) -> None:
+        await asyncio.to_thread(self.hal.stop)
+        self.pump_started = False
+        await self.publish_legacy_status({"status": "Interrupted"})
 
+    async def handle_get_configuration(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return {"pump_steps_per_ml": self.pump_steps_per_ml}
 
-async def pump(direction: str, volume: float, flowrate: float):
-    assert pump_steps_per_ml is not None
-    assert pump_max_speed is not None
-    global pump_started
+    async def handle_set_configuration(self, payload: dict[str, Any]) -> None:
+        steps_per_ml = payload.get("pump_steps_per_ml")
+        if steps_per_ml is None:
+            raise ValueError("pump_steps_per_ml is required")
 
-    """Moves the pump stepper
+        await helpers.update_hardware_config({"pump_steps_per_ml": steps_per_ml})
 
-    Args:
-        direction (string): direction of the pumping
-        volume (float): volume to pump, in mL
-        speed (float): speed of pumping, in mL/min. Defaults to pump_max_speed.
-    """
-
-    # Validation of inputs
-    if direction not in ["FORWARD", "BACKWARD"]:
-        # FIXME: add error handling
-        return
-
-    # TMC5160 is configured for 256 microsteps
-    nb_steps = round(pump_steps_per_ml * volume * 256)
-    if flowrate > pump_max_speed:
-        flowrate = pump_max_speed
-    steps_per_second = flowrate * pump_steps_per_ml * 256 / 60
-    pump_stepper.speed = int(steps_per_second * TMC5160_VELOCITY_FACTOR)
-
-    pump_started = True
-    if direction == "FORWARD":
-        pump_stepper.go(FORWARD, nb_steps)
-    elif direction == "BACKWARD":
-        pump_stepper.go(BACKWARD, nb_steps)
-
-    if client is not None:
-        await client.publish(
-            topic="status/pump",
-            payload=json.dumps({"status": "Started", "duration": nb_steps / steps_per_second}),
-            retain=True,
-        )
-
-    # FIXME: We should NOT poll spi
-    # instead we should configure DIAG0 or DIAG1
-    # to change state when the motor is at at goal
-    # see https://github.com/fairscope/PlanktoScope/issues/836
-    while not await asyncio.to_thread(pump_stepper.at_goal):
-        await asyncio.sleep(0.01)
-
-    pump_started = False
-    pump_stepper.release()
-
-    if client is not None:
-        await client.publish(
-            topic="status/pump", payload=json.dumps({"status": "Done"}), retain=True
-        )
-
-
-async def stopPump() -> None:
-    global pump_started
-    pump_stepper.shutdown()
-    pump_started = False
-    if client is not None:
-        await client.publish(
-            topic="status/pump", payload=json.dumps({"status": "Interrupted"}), retain=True
-        )
-
-
-async def getConfiguration() -> dict:
-    return {"pump_steps_per_ml": pump_steps_per_ml}
-
-
-async def setConfiguration(config: dict) -> None:
-    steps_per_ml = config.get("pump_steps_per_ml")
-    # FIXME: add error handling
-    if steps_per_ml is None:
-        return
-
-    await helpers.update_hardware_config({"pump_steps_per_ml": steps_per_ml})
-
-    global pump_steps_per_ml
-    pump_steps_per_ml = steps_per_ml
-
-
-async def stop() -> None:
-    await stopPump()
-    loop.stop()
-
-
-for s in (signal.SIGINT, signal.SIGTERM):
-    loop.add_signal_handler(s, lambda: asyncio.ensure_future(stop()))
+        self.pump_steps_per_ml = steps_per_ml
+        assert self.pump_max_speed is not None
+        self.hal.configure(steps_per_ml, self.pump_max_speed)
 
 
 def main():
-    loop.run_until_complete(start())
+    PumpService(select_hal(MockPump, RealPump)).run()
 
 
 if __name__ == "__main__":

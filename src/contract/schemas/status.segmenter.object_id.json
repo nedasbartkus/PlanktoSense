@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/status.segmenter.object_id.json",
+  "title": "status/segmenter/object_id (upstream)",
+  "type": "object",
+  "required": [
+    "object_id"
+  ],
+  "properties": {
+    "object_id": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

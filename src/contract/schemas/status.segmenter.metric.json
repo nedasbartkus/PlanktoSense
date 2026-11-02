@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/status.segmenter.metric.json",
+  "title": "status/segmenter/metric (upstream)",
+  "type": "object",
+  "required": [
+    "name",
+    "metadata"
+  ],
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "metadata": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true
+}

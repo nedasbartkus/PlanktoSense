@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/sensor.spectrometer.json",
+  "title": "sensor/spectrometer command",
+  "$ref": "_defs.json#/$defs/sensorCommand"
+}

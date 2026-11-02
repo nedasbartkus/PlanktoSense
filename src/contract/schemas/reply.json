@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/reply.json",
+  "title": "MQTT v5 reply",
+  "description": "Published on the request's ResponseTopic with its CorrelationData. Same shape as lib/mqtt.js procedure(); request() resolves with `result` or rejects with `error`. Upstream Python controllers replied with the bare result object; lib/mqtt.js accepts both.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "result"
+      ],
+      "properties": {
+        "result": {}
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": [
+            "message"
+          ],
+          "properties": {
+            "message": {
+              "type": "string"
+            },
+            "data": {}
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

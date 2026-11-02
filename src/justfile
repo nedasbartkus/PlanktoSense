@@ -1,4 +1,7 @@
 # TODO Adjust to Rock 5B
+# PlanktoSense: day-to-day tasks (just mock / up / down / logs / test) are at the end of this file
+# and run the stack in Docker. The rest is the upstream PlanktoScope (Raspberry Pi, systemd) setup.
+# Pass the recipe name: a bare `just` runs the upstream `default` (apt install + systemd setup).
 
 default: base setup
 
@@ -36,7 +39,8 @@ format:
     npx eslint --fix .
     find . -type f -name 'justfile' -exec just --fmt --unstable --justfile {} ';'
 
-test:
+# Upstream PlanktoScope checks (renamed from `test`; PlanktoSense `test` is below)
+test-upstream:
     npx eslint .
     find . -type f -name 'justfile' -exec just --fmt --check --unstable --justfile {} ';'
     just --justfile lib/justfile           test
@@ -86,4 +90,47 @@ install-node:
 # We run setup and setup-dev twice to ensure it is idempotent
 
 # TODO: Run developer-mode (twice)
-ci: base setup setup-dev test format setup setup-dev
+ci: base setup setup-dev test-upstream format setup setup-dev
+
+# ---------------------------------------------------------------------------------------------
+# PlanktoSense tasks: the stack runs in Docker from this folder.
+
+compose := "docker compose"
+hardware := "docker compose -f compose.yaml -f compose.hardware.yaml"
+
+# Laptop: build and run the whole stack with mock hardware (foreground, Ctrl-C to stop)
+mock:
+    {{ compose }} up --build
+
+# Rock 5B: build and run the stack with real hardware drivers (HAL=real), detached
+up:
+    {{ hardware }} up -d --build
+
+# Stop and remove the containers (data in $PLANKTOSENSE_DATA / ./data is kept)
+down:
+    {{ compose }} down
+
+# Follow logs, of all services or one: `just logs oxygen`
+logs *service:
+    {{ compose }} logs -f --tail=100 {{ service }}
+
+# Show MQTT traffic on the broker: `just sub 'data/#'`
+sub topic="#":
+    {{ compose }} exec mosquitto mosquitto_sub -v -t '{{ topic }}'
+
+# Run all Python tests (shared library, contract, every service in mock mode)
+test:
+    uv run --project common pytest common/tests tests/contract
+    cd controller && uv run --no-default-groups --group dev pytest
+
+# Format + lint the PlanktoSense Python code
+lint:
+    uv run --project common ruff format common tests/contract
+    uv run --project common ruff check common tests/contract
+    cd controller && uv run --no-default-groups --group dev ruff format .
+    cd controller && uv run --no-default-groups --group dev ruff check .
+
+# Cross-build the service images for the Rock 5B (needs docker buildx)
+build-arm64:
+    docker buildx build --platform linux/arm64 -f docker/python.Dockerfile -t planktosense/controller:dev .
+    docker buildx build --platform linux/arm64 -f docker/segmenter.Dockerfile -t planktosense/segmenter:dev .

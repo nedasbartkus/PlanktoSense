@@ -13,6 +13,7 @@ import loguru
 
 import mqtt as messaging
 
+from .. import hal as camera_hal
 from . import hardware
 
 loguru.logger.info("planktoscope.camera is loaded")
@@ -56,7 +57,8 @@ class Worker(threading.Thread):
         settings = settings.overlay(hardware.config_to_settings_values(configuration))
 
         # I/O
-        self._camera: typing.Optional[hardware.PiCamera] = hardware.PiCamera(
+        # PlanktoSense: HAL boundary, PiCamera (HAL=real) or MockCamera (HAL=mock).
+        self._camera: typing.Optional[hardware.PiCamera] = camera_hal.make_camera(  # type: ignore[assignment]
             initial_settings=settings
         )
         self._camera_checked = threading.Event()
@@ -119,6 +121,7 @@ class Worker(threading.Thread):
         assert self._camera is not None
 
         picam2 = self._camera._camera
+        # TODO(imager): direct picamera2 access; not available with HAL=mock or on the Rock 5B.
         assert picam2 is not None
 
         # https://datasheets.raspberrypi.com/camera/picamera2-manual.pdf
@@ -128,7 +131,7 @@ class Worker(threading.Thread):
         )
 
         filename_basename = f"{dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%d_%H-%M-%S-%f')}"
-        parent = "/home/pi/data/captures"
+        parent = os.path.join(os.getenv("PLANKTOSCOPE_DATA_PATH", "/home/pi/data"), "captures")
 
         try:
             os.makedirs(parent)

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/imager.image.json",
+  "title": "imager/image command (upstream)",
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "image",
+        "stop",
+        "pause",
+        "resume",
+        "capture",
+        "settings",
+        "update_config"
+      ]
+    },
+    "sleep": {
+      "type": "number",
+      "description": "s between pump and capture"
+    },
+    "volume": {
+      "type": "number",
+      "description": "mL pumped between frames"
+    },
+    "nb_frame": {
+      "type": "integer"
+    },
+    "pump_direction": {
+      "enum": [
+        "FORWARD",
+        "BACKWARD"
+      ]
+    },
+    "settings": {
+      "type": "object",
+      "description": "camera settings (action=settings)"
+    },
+    "config": {
+      "type": "object",
+      "description": "metadata (action=update_config)"
+    },
+    "jpeg": {
+      "type": "boolean"
+    },
+    "dng": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": true
+}

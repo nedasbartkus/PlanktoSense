@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/display.json",
+  "title": "display (upstream, no subscriber in PlanktoSense)",
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "configure",
+        "clear"
+      ]
+    },
+    "config": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true
+}

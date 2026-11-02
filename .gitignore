@@ -5,3 +5,13 @@ _autosave-*
 fp-info-cache
 ~*.lck
 *.kicad_prl
+
+# PlanktoSense
+/data/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+src/broker/passwd
+src/broker/acl
+.env

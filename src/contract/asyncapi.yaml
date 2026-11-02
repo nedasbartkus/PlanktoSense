@@ -1,0 +1,2472 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# PlanktoSense MQTT contract (AsyncAPI 3.0). Edit by hand; payload schemas live in
+# ./schemas and are validated by tests/contract/test_contract.py.
+asyncapi: 3.0.0
+info:
+  title: PlanktoSense MQTT API
+  version: 0.1.0
+  description: 'MQTT contract of PlanktoSense (PlanktoScope fork on a Radxa Rock 5B).
+
+
+    Conventions (see contract/README.md):
+
+    - actuator/<name>: commands to things that move/emit (upstream), QoS 1
+
+    - sensor/<name>: commands to measuring devices, QoS 1
+
+    - status/<name>: state, QoS 1, retained
+
+    - data/<name>: measurements {t, values, unit, seq}, QoS 0
+
+    - health/<name>: online/offline, retained, Last Will
+
+    Commands carry {"action": ...}; with an MQTT v5 ResponseTopic the service replies {"result": ...}
+    or {"error": {"message": ...}} on it.
+
+
+    Channels tagged `upstream` are documented as-is from PlanktoScope and must not change. x-publishers
+    / x-subscribers list who uses each topic.'
+  license:
+    name: GPL-3.0-or-later
+    url: https://www.gnu.org/licenses/gpl-3.0.html
+  tags:
+  - name: upstream
+    description: Inherited from PlanktoScope, unchanged.
+  - name: planktosense
+    description: Added by PlanktoSense.
+defaultContentType: application/json
+servers:
+  mosquitto:
+    host: mosquitto:1883
+    protocol: mqtt
+    protocolVersion: '5'
+    description: Broker inside the compose network (localhost:1883 from the host).
+  mosquitto-ws:
+    host: localhost:9001
+    protocol: ws
+    description: WebSockets listener used by lib/mqtt.js in the browser.
+channels:
+  reply:
+    address: null
+    summary: Dynamic reply topic taken from the request's MQTT v5 ResponseTopic property (lib/mqtt.js
+      uses `<topic>/<random>/response`). CorrelationData is echoed.
+    messages:
+      reply:
+        $ref: '#/components/messages/reply'
+  actuator_pump:
+    address: actuator/pump
+    summary: Pump commands (upstream).
+    tags:
+    - name: upstream
+    messages:
+      actuator_pump:
+        $ref: '#/components/messages/actuator_pump'
+    x-publishers:
+    - lib/scope.js (node-red)
+    - imager (_PumpClient)
+    x-subscribers:
+    - pump
+  status_pump:
+    address: status/pump
+    summary: Pump state (upstream shape).
+    tags:
+    - name: upstream
+    messages:
+      status_pump:
+        $ref: '#/components/messages/status_pump'
+    x-publishers:
+    - pump
+    x-subscribers:
+    - lib/scope.js
+    - imager (_PumpClient waits for Done/Interrupted)
+  health_pump:
+    address: health/pump
+    summary: Liveness of pump. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - pump
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  actuator_focus:
+    address: actuator/focus
+    summary: Focus stage commands (upstream).
+    tags:
+    - name: upstream
+    messages:
+      actuator_focus:
+        $ref: '#/components/messages/actuator_focus'
+    x-publishers:
+    - lib/scope.js
+    x-subscribers:
+    - focus
+  status_focus:
+    address: status/focus
+    summary: Focus state (upstream shape).
+    tags:
+    - name: upstream
+    messages:
+      status_focus:
+        $ref: '#/components/messages/status_focus'
+    x-publishers:
+    - focus
+    x-subscribers:
+    - lib/scope.js
+  health_focus:
+    address: health/focus
+    summary: Liveness of focus. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - focus
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  light:
+    address: light
+    summary: Light commands. Upstream topic WITHOUT the actuator/ prefix; kept for compatibility.
+    tags:
+    - name: upstream
+    messages:
+      light:
+        $ref: '#/components/messages/light'
+    x-publishers:
+    - lib/scope.js
+    - backend factory.js
+    x-subscribers:
+    - light
+  actuator_light:
+    address: actuator/light
+    summary: PlanktoSense alias of `light` following the actuator/<name> convention.
+    tags:
+    - name: planktosense
+    messages:
+      actuator_light:
+        $ref: '#/components/messages/actuator_light'
+    x-publishers:
+    - new clients
+    x-subscribers:
+    - light
+  status_light:
+    address: status/light
+    summary: Light state (upstream shape).
+    tags:
+    - name: upstream
+    messages:
+      status_light:
+        $ref: '#/components/messages/status_light'
+    x-publishers:
+    - light
+    x-subscribers:
+    - lib/scope.js
+    - frontend preview
+  led_operating_time:
+    address: led-operating-time
+    summary: LED operating time increments, published by light when it turns off.
+    tags:
+    - name: upstream
+    messages:
+      led_operating_time:
+        $ref: '#/components/messages/led_operating_time'
+    x-publishers:
+    - light
+    x-subscribers:
+    - backend led-operating-time.js (procedure)
+  health_light:
+    address: health/light
+    summary: Liveness of light. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - light
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  actuator_bubbler:
+    address: actuator/bubbler
+    summary: Bubbler commands (upstream).
+    tags:
+    - name: upstream
+    messages:
+      actuator_bubbler:
+        $ref: '#/components/messages/actuator_bubbler'
+    x-publishers:
+    - lib/scope.js
+    - backend factory.js
+    x-subscribers:
+    - bubbler
+  status_bubbler:
+    address: status/bubbler
+    summary: Bubbler state (upstream shape).
+    tags:
+    - name: upstream
+    messages:
+      status_bubbler:
+        $ref: '#/components/messages/status_bubbler'
+    x-publishers:
+    - bubbler
+    x-subscribers:
+    - frontend preview
+  health_bubbler:
+    address: health/bubbler
+    summary: Liveness of bubbler. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - bubbler
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  imager_image:
+    address: imager/image
+    summary: Imager commands (upstream). The imager subscribes to imager/#.
+    tags:
+    - name: upstream
+    messages:
+      imager_image:
+        $ref: '#/components/messages/imager_image'
+    x-publishers:
+    - lib/scope.js
+    x-subscribers:
+    - imager (imager/#)
+    - imager camera worker
+  imager_image_update_config:
+    address: imager/image/update_config
+    summary: Imager acquisition metadata (upstream).
+    tags:
+    - name: upstream
+    messages:
+      imager_image_update_config:
+        $ref: '#/components/messages/imager_image_update_config'
+    x-publishers:
+    - lib/scope.js
+    x-subscribers:
+    - imager (imager/#)
+  status_imager:
+    address: status/imager
+    summary: Imager state (upstream, free-text status; not retained).
+    tags:
+    - name: upstream
+    messages:
+      status_imager:
+        $ref: '#/components/messages/status_imager'
+    x-publishers:
+    - imager
+    x-subscribers:
+    - lib/scope.js
+  health_imager:
+    address: health/imager
+    summary: Liveness of imager. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - imager
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  segmenter_segment:
+    address: segmenter/segment
+    summary: Segmenter commands (upstream). The segmenter subscribes to segmenter/#.
+    tags:
+    - name: upstream
+    messages:
+      segmenter_segment:
+        $ref: '#/components/messages/segmenter_segment'
+    x-publishers:
+    - lib/scope.js
+    x-subscribers:
+    - segmenter (segmenter/#)
+  status_segmenter:
+    address: status/segmenter
+    summary: Segmenter state (upstream, free-text status).
+    tags:
+    - name: upstream
+    messages:
+      status_segmenter:
+        $ref: '#/components/messages/status_segmenter'
+    x-publishers:
+    - segmenter
+    x-subscribers:
+    - lib/scope.js
+  status_segmenter_object_id:
+    address: status/segmenter/object_id
+    summary: Id of each object found (upstream).
+    tags:
+    - name: upstream
+    messages:
+      status_segmenter_object_id:
+        $ref: '#/components/messages/status_segmenter_object_id'
+    x-publishers:
+    - segmenter
+    x-subscribers:
+    - classifier (TODO)
+  status_segmenter_metric:
+    address: status/segmenter/metric
+    summary: Metrics of each object found (upstream).
+    tags:
+    - name: upstream
+    messages:
+      status_segmenter_metric:
+        $ref: '#/components/messages/status_segmenter_metric'
+    x-publishers:
+    - segmenter
+    x-subscribers:
+    - recorder (status/#)
+  display:
+    address: display
+    summary: E-paper display (upstream). The display service is removed in PlanktoSense; nothing subscribes.
+    tags:
+    - name: upstream
+    messages:
+      display:
+        $ref: '#/components/messages/display'
+    x-publishers:
+    - lib/scope.js
+    - backend network.js
+    x-subscribers: []
+  factory_init:
+    address: factory/init
+    summary: Factory init (backend procedure). Node side, payload not formalised.
+    tags:
+    - name: upstream
+    messages:
+      factory_init:
+        $ref: '#/components/messages/factory_init'
+    x-publishers:
+    - frontend
+    x-subscribers:
+    - backend
+  factory_update:
+    address: factory/update
+    summary: Factory update (backend procedure). Node side, payload not formalised.
+    tags:
+    - name: upstream
+    messages:
+      factory_update:
+        $ref: '#/components/messages/factory_update'
+    x-publishers:
+    - frontend factory page
+    x-subscribers:
+    - backend
+  config_wifis:
+    address: config/wifis
+    summary: Known wifi networks. Node side, payload not formalised.
+    tags:
+    - name: upstream
+    messages:
+      config_wifis:
+        $ref: '#/components/messages/config_wifis'
+    x-publishers:
+    - backend
+    x-subscribers:
+    - frontend
+  config_wifis_scan:
+    address: config/wifis/scan
+    summary: Scan wifi (procedure). Node side, payload not formalised.
+    tags:
+    - name: upstream
+    messages:
+      config_wifis_scan:
+        $ref: '#/components/messages/config_wifis_scan'
+    x-publishers:
+    - frontend
+    x-subscribers:
+    - backend
+  config_wifis_connect:
+    address: config/wifis/connect
+    summary: Connect wifi (procedure). Node side, payload not formalised.
+    tags:
+    - name: upstream
+    messages:
+      config_wifis_connect:
+        $ref: '#/components/messages/config_wifis_connect'
+    x-publishers:
+    - frontend
+    x-subscribers:
+    - backend
+  software_updater:
+    address: software-updater
+    summary: Software updater (procedure). Node side, payload not formalised.
+    tags:
+    - name: upstream
+    messages:
+      software_updater:
+        $ref: '#/components/messages/software_updater'
+    x-publishers:
+    - frontend
+    x-subscribers:
+    - backend
+  software_updater_status:
+    address: software-updater/status
+    summary: Updater progress. Node side, payload not formalised.
+    tags:
+    - name: upstream
+    messages:
+      software_updater_status:
+        $ref: '#/components/messages/software_updater_status'
+    x-publishers:
+    - backend
+    x-subscribers:
+    - frontend
+  software_updater_update_available:
+    address: software-updater/update-available
+    summary: Update available. Node side, payload not formalised.
+    tags:
+    - name: upstream
+    messages:
+      software_updater_update_available:
+        $ref: '#/components/messages/software_updater_update_available'
+    x-publishers:
+    - backend
+    x-subscribers:
+    - frontend
+  setup_ready:
+    address: setup/ready
+    summary: Setup ready (lib/setup.js). Node side, payload not formalised.
+    tags:
+    - name: upstream
+    messages:
+      setup_ready:
+        $ref: '#/components/messages/setup_ready'
+    x-publishers:
+    - lib/setup.js
+    x-subscribers: []
+  setup_update:
+    address: setup/update
+    summary: Developer mode setup update (request). Node side, payload not formalised.
+    tags:
+    - name: upstream
+    messages:
+      setup_update:
+        $ref: '#/components/messages/setup_update'
+    x-publishers:
+    - frontend developer mode
+    x-subscribers:
+    - (none found)
+  sensor_oxygen:
+    address: sensor/oxygen
+    summary: Commands to oxygen. PyroScience TOFTC2 optical O2 + temperature. Interface (UART/USB, protocol)
+      TBD.
+    tags:
+    - name: planktosense
+    messages:
+      sensor_oxygen:
+        $ref: '#/components/messages/sensor_oxygen'
+    x-publishers:
+    - frontend / node-red / scripts
+    x-subscribers:
+    - oxygen
+  status_oxygen:
+    address: status/oxygen
+    summary: oxygen state.
+    tags:
+    - name: planktosense
+    messages:
+      status_oxygen:
+        $ref: '#/components/messages/status_oxygen'
+    x-publishers:
+    - oxygen
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  data_oxygen:
+    address: data/oxygen
+    summary: oxygen measurements.
+    tags:
+    - name: planktosense
+    messages:
+      data_oxygen:
+        $ref: '#/components/messages/data_oxygen'
+    x-publishers:
+    - oxygen
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  health_oxygen:
+    address: health/oxygen
+    summary: Liveness of oxygen. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - oxygen
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  sensor_ph:
+    address: sensor/ph
+    summary: Commands to ph. PyroScience pH flow-through cell. Interface TBD.
+    tags:
+    - name: planktosense
+    messages:
+      sensor_ph:
+        $ref: '#/components/messages/sensor_ph'
+    x-publishers:
+    - frontend / node-red / scripts
+    x-subscribers:
+    - ph
+  status_ph:
+    address: status/ph
+    summary: ph state.
+    tags:
+    - name: planktosense
+    messages:
+      status_ph:
+        $ref: '#/components/messages/status_ph'
+    x-publishers:
+    - ph
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  data_ph:
+    address: data/ph
+    summary: ph measurements.
+    tags:
+    - name: planktosense
+    messages:
+      data_ph:
+        $ref: '#/components/messages/data_ph'
+    x-publishers:
+    - ph
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  health_ph:
+    address: health/ph
+    summary: Liveness of ph. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - ph
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  sensor_salinity:
+    address: sensor/salinity
+    summary: Commands to salinity. Inductive conductivity/salinity sensor. Model and interface TBD.
+    tags:
+    - name: planktosense
+    messages:
+      sensor_salinity:
+        $ref: '#/components/messages/sensor_salinity'
+    x-publishers:
+    - frontend / node-red / scripts
+    x-subscribers:
+    - salinity
+  status_salinity:
+    address: status/salinity
+    summary: salinity state.
+    tags:
+    - name: planktosense
+    messages:
+      status_salinity:
+        $ref: '#/components/messages/status_salinity'
+    x-publishers:
+    - salinity
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  data_salinity:
+    address: data/salinity
+    summary: salinity measurements.
+    tags:
+    - name: planktosense
+    messages:
+      data_salinity:
+        $ref: '#/components/messages/data_salinity'
+    x-publishers:
+    - salinity
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  health_salinity:
+    address: health/salinity
+    summary: Liveness of salinity. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - salinity
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  sensor_pressure:
+    address: sensor/pressure
+    summary: Commands to pressure. Two pressure sensors in the fluidic path. Model and interface TBD.
+    tags:
+    - name: planktosense
+    messages:
+      sensor_pressure:
+        $ref: '#/components/messages/sensor_pressure'
+    x-publishers:
+    - frontend / node-red / scripts
+    x-subscribers:
+    - pressure
+  status_pressure:
+    address: status/pressure
+    summary: pressure state.
+    tags:
+    - name: planktosense
+    messages:
+      status_pressure:
+        $ref: '#/components/messages/status_pressure'
+    x-publishers:
+    - pressure
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  data_pressure:
+    address: data/pressure
+    summary: pressure measurements.
+    tags:
+    - name: planktosense
+    messages:
+      data_pressure:
+        $ref: '#/components/messages/data_pressure'
+    x-publishers:
+    - pressure
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  health_pressure:
+    address: health/pressure
+    summary: Liveness of pressure. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - pressure
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  sensor_optical:
+    address: sensor/optical
+    summary: Commands to optical. Three photodiodes with 620 nm LEDs. ADC and LED driver TBD.
+    tags:
+    - name: planktosense
+    messages:
+      sensor_optical:
+        $ref: '#/components/messages/sensor_optical'
+    x-publishers:
+    - frontend / node-red / scripts
+    x-subscribers:
+    - optical
+  status_optical:
+    address: status/optical
+    summary: optical state.
+    tags:
+    - name: planktosense
+    messages:
+      status_optical:
+        $ref: '#/components/messages/status_optical'
+    x-publishers:
+    - optical
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  data_optical:
+    address: data/optical
+    summary: optical measurements.
+    tags:
+    - name: planktosense
+    messages:
+      data_optical:
+        $ref: '#/components/messages/data_optical'
+    x-publishers:
+    - optical
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  health_optical:
+    address: health/optical
+    summary: Liveness of optical. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - optical
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  sensor_classifier:
+    address: sensor/classifier
+    summary: 'Commands to classifier. PLACEHOLDER: plankton classifier on the RK3588 NPU (RKNN).'
+    tags:
+    - name: planktosense
+    messages:
+      sensor_classifier:
+        $ref: '#/components/messages/sensor_classifier'
+    x-publishers:
+    - frontend / node-red / scripts
+    x-subscribers:
+    - classifier
+  status_classifier:
+    address: status/classifier
+    summary: classifier state.
+    tags:
+    - name: planktosense
+    messages:
+      status_classifier:
+        $ref: '#/components/messages/status_classifier'
+    x-publishers:
+    - classifier
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  data_classifier:
+    address: data/classifier
+    summary: classifier measurements.
+    tags:
+    - name: planktosense
+    messages:
+      data_classifier:
+        $ref: '#/components/messages/data_classifier'
+    x-publishers:
+    - classifier
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  health_classifier:
+    address: health/classifier
+    summary: Liveness of classifier. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - classifier
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  sensor_spectrometer:
+    address: sensor/spectrometer
+    summary: 'Commands to spectrometer. PLACEHOLDER: hardware undecided (Hamamatsu S11639 via FPGA + FT232H
+      USB, or a Gaudi Labs kit).'
+    tags:
+    - name: planktosense
+    messages:
+      sensor_spectrometer:
+        $ref: '#/components/messages/sensor_spectrometer'
+    x-publishers:
+    - frontend / node-red / scripts
+    x-subscribers:
+    - spectrometer
+  status_spectrometer:
+    address: status/spectrometer
+    summary: spectrometer state.
+    tags:
+    - name: planktosense
+    messages:
+      status_spectrometer:
+        $ref: '#/components/messages/status_spectrometer'
+    x-publishers:
+    - spectrometer
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  health_spectrometer:
+    address: health/spectrometer
+    summary: Liveness of spectrometer. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - spectrometer
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  sensor_recorder:
+    address: sensor/recorder
+    summary: Commands to recorder. Single SQLite writer (WAL) at /data/planktosense.db; subscribes to
+      data/# and status/#.
+    tags:
+    - name: planktosense
+    messages:
+      sensor_recorder:
+        $ref: '#/components/messages/sensor_recorder'
+    x-publishers:
+    - frontend / node-red / scripts
+    x-subscribers:
+    - recorder
+  status_recorder:
+    address: status/recorder
+    summary: recorder state.
+    tags:
+    - name: planktosense
+    messages:
+      status_recorder:
+        $ref: '#/components/messages/status_recorder'
+    x-publishers:
+    - recorder
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  health_recorder:
+    address: health/recorder
+    summary: Liveness of recorder. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - recorder
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  data_spectrometer_chunk:
+    address: data/spectrometer/chunk
+    summary: A chunk file of raw spectra was written. Bulk data stays on disk (/data/spectra/).
+    tags:
+    - name: planktosense
+    messages:
+      data_spectrometer_chunk:
+        $ref: '#/components/messages/data_spectrometer_chunk'
+    x-publishers:
+    - spectrometer
+    x-subscribers:
+    - recorder
+  data_spectrometer_preview:
+    address: data/spectrometer/preview
+    summary: Low-rate (<= 1 Hz), downsampled spectrum for the UI.
+    tags:
+    - name: planktosense
+    messages:
+      data_spectrometer_preview:
+        $ref: '#/components/messages/data_spectrometer_preview'
+    x-publishers:
+    - spectrometer
+    x-subscribers:
+    - frontend (TODO)
+  recorder_input:
+    address: data/#
+    summary: Recorder wildcard subscription (also status/#). Documented so the topic-coverage test accepts
+      it.
+    tags:
+    - name: planktosense
+    messages: {}
+  recorder_input_status:
+    address: status/#
+    summary: Recorder wildcard subscription.
+    tags:
+    - name: planktosense
+    messages: {}
+operations:
+  pump_receive_actuator_pump:
+    action: receive
+    channel:
+      $ref: '#/channels/actuator_pump'
+    summary: pump receives actuator/pump
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  pump_send_status_pump:
+    action: send
+    channel:
+      $ref: '#/channels/status_pump'
+    summary: pump sends status/pump
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  pump_send_health_pump:
+    action: send
+    channel:
+      $ref: '#/channels/health_pump'
+    summary: pump sends health/pump
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  focus_receive_actuator_focus:
+    action: receive
+    channel:
+      $ref: '#/channels/actuator_focus'
+    summary: focus receives actuator/focus
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  focus_send_status_focus:
+    action: send
+    channel:
+      $ref: '#/channels/status_focus'
+    summary: focus sends status/focus
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  focus_send_health_focus:
+    action: send
+    channel:
+      $ref: '#/channels/health_focus'
+    summary: focus sends health/focus
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  light_receive_light:
+    action: receive
+    channel:
+      $ref: '#/channels/light'
+    summary: light receives light
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  light_receive_actuator_light:
+    action: receive
+    channel:
+      $ref: '#/channels/actuator_light'
+    summary: light receives actuator/light
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  light_send_status_light:
+    action: send
+    channel:
+      $ref: '#/channels/status_light'
+    summary: light sends status/light
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  light_send_led_operating_time:
+    action: send
+    channel:
+      $ref: '#/channels/led_operating_time'
+    summary: light sends led-operating-time
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  light_send_health_light:
+    action: send
+    channel:
+      $ref: '#/channels/health_light'
+    summary: light sends health/light
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  bubbler_receive_actuator_bubbler:
+    action: receive
+    channel:
+      $ref: '#/channels/actuator_bubbler'
+    summary: bubbler receives actuator/bubbler
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  bubbler_send_status_bubbler:
+    action: send
+    channel:
+      $ref: '#/channels/status_bubbler'
+    summary: bubbler sends status/bubbler
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  bubbler_send_health_bubbler:
+    action: send
+    channel:
+      $ref: '#/channels/health_bubbler'
+    summary: bubbler sends health/bubbler
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  imager_receive_imager_image:
+    action: receive
+    channel:
+      $ref: '#/channels/imager_image'
+    summary: imager receives imager/image
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  imager_receive_imager_image_update_config:
+    action: receive
+    channel:
+      $ref: '#/channels/imager_image_update_config'
+    summary: imager receives imager/image/update_config
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  imager_send_status_imager:
+    action: send
+    channel:
+      $ref: '#/channels/status_imager'
+    summary: imager sends status/imager
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  imager_send_health_imager:
+    action: send
+    channel:
+      $ref: '#/channels/health_imager'
+    summary: imager sends health/imager
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  segmenter_receive_segmenter_segment:
+    action: receive
+    channel:
+      $ref: '#/channels/segmenter_segment'
+    summary: segmenter receives segmenter/segment
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  segmenter_send_status_segmenter:
+    action: send
+    channel:
+      $ref: '#/channels/status_segmenter'
+    summary: segmenter sends status/segmenter
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  segmenter_send_status_segmenter_object_id:
+    action: send
+    channel:
+      $ref: '#/channels/status_segmenter_object_id'
+    summary: segmenter sends status/segmenter/object_id
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  segmenter_send_status_segmenter_metric:
+    action: send
+    channel:
+      $ref: '#/channels/status_segmenter_metric'
+    summary: segmenter sends status/segmenter/metric
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  display_receive_display:
+    action: receive
+    channel:
+      $ref: '#/channels/display'
+    summary: display receives display
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: true
+  backend_receive_factory_init:
+    action: receive
+    channel:
+      $ref: '#/channels/factory_init'
+    summary: backend receives factory/init
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  backend_receive_factory_update:
+    action: receive
+    channel:
+      $ref: '#/channels/factory_update'
+    summary: backend receives factory/update
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  backend_send_config_wifis:
+    action: send
+    channel:
+      $ref: '#/channels/config_wifis'
+    summary: backend sends config/wifis
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  backend_receive_config_wifis_scan:
+    action: receive
+    channel:
+      $ref: '#/channels/config_wifis_scan'
+    summary: backend receives config/wifis/scan
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  backend_receive_config_wifis_connect:
+    action: receive
+    channel:
+      $ref: '#/channels/config_wifis_connect'
+    summary: backend receives config/wifis/connect
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  backend_receive_software_updater:
+    action: receive
+    channel:
+      $ref: '#/channels/software_updater'
+    summary: backend receives software-updater
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  backend_send_software_updater_status:
+    action: send
+    channel:
+      $ref: '#/channels/software_updater_status'
+    summary: backend sends software-updater/status
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  backend_send_software_updater_update_available:
+    action: send
+    channel:
+      $ref: '#/channels/software_updater_update_available'
+    summary: backend sends software-updater/update-available
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  backend_send_setup_ready:
+    action: send
+    channel:
+      $ref: '#/channels/setup_ready'
+    summary: backend sends setup/ready
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  backend_receive_setup_update:
+    action: receive
+    channel:
+      $ref: '#/channels/setup_update'
+    summary: backend receives setup/update
+    tags:
+    - name: upstream
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  oxygen_receive_sensor_oxygen:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_oxygen'
+    summary: oxygen receives sensor/oxygen
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  oxygen_send_status_oxygen:
+    action: send
+    channel:
+      $ref: '#/channels/status_oxygen'
+    summary: oxygen sends status/oxygen
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  oxygen_send_data_oxygen:
+    action: send
+    channel:
+      $ref: '#/channels/data_oxygen'
+    summary: oxygen sends data/oxygen
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  oxygen_send_health_oxygen:
+    action: send
+    channel:
+      $ref: '#/channels/health_oxygen'
+    summary: oxygen sends health/oxygen
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  ph_receive_sensor_ph:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_ph'
+    summary: ph receives sensor/ph
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  ph_send_status_ph:
+    action: send
+    channel:
+      $ref: '#/channels/status_ph'
+    summary: ph sends status/ph
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  ph_send_data_ph:
+    action: send
+    channel:
+      $ref: '#/channels/data_ph'
+    summary: ph sends data/ph
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  ph_send_health_ph:
+    action: send
+    channel:
+      $ref: '#/channels/health_ph'
+    summary: ph sends health/ph
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  salinity_receive_sensor_salinity:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_salinity'
+    summary: salinity receives sensor/salinity
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  salinity_send_status_salinity:
+    action: send
+    channel:
+      $ref: '#/channels/status_salinity'
+    summary: salinity sends status/salinity
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  salinity_send_data_salinity:
+    action: send
+    channel:
+      $ref: '#/channels/data_salinity'
+    summary: salinity sends data/salinity
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  salinity_send_health_salinity:
+    action: send
+    channel:
+      $ref: '#/channels/health_salinity'
+    summary: salinity sends health/salinity
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  pressure_receive_sensor_pressure:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_pressure'
+    summary: pressure receives sensor/pressure
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  pressure_send_status_pressure:
+    action: send
+    channel:
+      $ref: '#/channels/status_pressure'
+    summary: pressure sends status/pressure
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  pressure_send_data_pressure:
+    action: send
+    channel:
+      $ref: '#/channels/data_pressure'
+    summary: pressure sends data/pressure
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  pressure_send_health_pressure:
+    action: send
+    channel:
+      $ref: '#/channels/health_pressure'
+    summary: pressure sends health/pressure
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  optical_receive_sensor_optical:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_optical'
+    summary: optical receives sensor/optical
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  optical_send_status_optical:
+    action: send
+    channel:
+      $ref: '#/channels/status_optical'
+    summary: optical sends status/optical
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  optical_send_data_optical:
+    action: send
+    channel:
+      $ref: '#/channels/data_optical'
+    summary: optical sends data/optical
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  optical_send_health_optical:
+    action: send
+    channel:
+      $ref: '#/channels/health_optical'
+    summary: optical sends health/optical
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  classifier_receive_sensor_classifier:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_classifier'
+    summary: classifier receives sensor/classifier
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  classifier_send_status_classifier:
+    action: send
+    channel:
+      $ref: '#/channels/status_classifier'
+    summary: classifier sends status/classifier
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  classifier_send_data_classifier:
+    action: send
+    channel:
+      $ref: '#/channels/data_classifier'
+    summary: classifier sends data/classifier
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  classifier_send_health_classifier:
+    action: send
+    channel:
+      $ref: '#/channels/health_classifier'
+    summary: classifier sends health/classifier
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  spectrometer_receive_sensor_spectrometer:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_spectrometer'
+    summary: spectrometer receives sensor/spectrometer
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  spectrometer_send_status_spectrometer:
+    action: send
+    channel:
+      $ref: '#/channels/status_spectrometer'
+    summary: spectrometer sends status/spectrometer
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  spectrometer_send_health_spectrometer:
+    action: send
+    channel:
+      $ref: '#/channels/health_spectrometer'
+    summary: spectrometer sends health/spectrometer
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  recorder_receive_sensor_recorder:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_recorder'
+    summary: recorder receives sensor/recorder
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  recorder_send_status_recorder:
+    action: send
+    channel:
+      $ref: '#/channels/status_recorder'
+    summary: recorder sends status/recorder
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  recorder_send_health_recorder:
+    action: send
+    channel:
+      $ref: '#/channels/health_recorder'
+    summary: recorder sends health/recorder
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  spectrometer_send_data_spectrometer_chunk:
+    action: send
+    channel:
+      $ref: '#/channels/data_spectrometer_chunk'
+    summary: spectrometer sends data/spectrometer/chunk
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  spectrometer_send_data_spectrometer_preview:
+    action: send
+    channel:
+      $ref: '#/channels/data_spectrometer_preview'
+    summary: spectrometer sends data/spectrometer/preview
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+components:
+  messages:
+    reply:
+      name: reply
+      title: MQTT v5 reply
+      contentType: application/json
+      payload:
+        $ref: ./schemas/reply.json
+      examples:
+      - name: result
+        payload:
+          result:
+            pump_steps_per_ml: 3220
+      - name: error
+        payload:
+          error:
+            message: unknown action 'fly' on actuator/pump
+    actuator_pump:
+      name: actuator_pump
+      title: actuator/pump command (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/actuator.pump.json
+      examples:
+      - name: move
+        payload:
+          action: move
+          direction: FORWARD
+          volume: 10
+          flowrate: 1
+      - name: stop
+        payload:
+          action: stop
+      - name: set-configuration
+        payload:
+          action: set-configuration
+          pump_steps_per_ml: 3220
+      - name: get-configuration
+        payload:
+          action: get-configuration
+    status_pump:
+      name: status_pump
+      title: status/pump (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.pump.json
+      examples:
+      - name: started
+        payload:
+          status: Started
+          duration: 600.0
+      - name: done
+        payload:
+          status: Done
+      - name: interrupted
+        payload:
+          status: Interrupted
+    health:
+      name: health
+      title: health/<name>
+      contentType: text/plain
+      payload:
+        $ref: ./schemas/health.json
+      examples:
+      - name: online
+        payload: online
+      - name: offline
+        payload: offline
+    actuator_focus:
+      name: actuator_focus
+      title: actuator/focus command (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/actuator.focus.json
+      examples:
+      - name: move
+        payload:
+          action: move
+          direction: UP
+          distance: 0.26
+          speed: 1
+      - name: stop
+        payload:
+          action: stop
+    status_focus:
+      name: status_focus
+      title: status/focus (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.focus.json
+      examples:
+      - name: started
+        payload:
+          status: Started
+          duration: 0.05
+      - name: done
+        payload:
+          status: Done
+    light:
+      name: light
+      title: light command (upstream, no prefix)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/light.json
+      examples:
+      - name: 'on'
+        payload:
+          action: 'on'
+          value: 0.5
+      - name: 'off'
+        payload:
+          action: 'off'
+      - name: status
+        payload:
+          action: status
+    actuator_light:
+      name: actuator_light
+      title: actuator/light command (PlanktoSense alias of `light`)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/actuator.light.json
+      examples:
+      - name: 'on'
+        payload:
+          action: 'on'
+          value: 1
+    status_light:
+      name: status_light
+      title: status/light (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.light.json
+      examples:
+      - name: 'on'
+        payload:
+          status: 'On'
+          value: 0.5
+      - name: 'off'
+        payload:
+          status: 'Off'
+          value: 0
+    led_operating_time:
+      name: led_operating_time
+      title: led-operating-time (upstream, light -> backend)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/led-operating-time.json
+      examples:
+      - name: increment
+        payload:
+          action: increment
+          seconds: 42
+    actuator_bubbler:
+      name: actuator_bubbler
+      title: actuator/bubbler command (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/actuator.bubbler.json
+      examples:
+      - name: 'on'
+        payload:
+          action: 'on'
+          value: 0.4
+      - name: 'off'
+        payload:
+          action: 'off'
+    status_bubbler:
+      name: status_bubbler
+      title: status/bubbler (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.bubbler.json
+      examples:
+      - name: 'on'
+        payload:
+          status: 'On'
+          value: 0.4
+    imager_image:
+      name: imager_image
+      title: imager/image command (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/imager.image.json
+      examples:
+      - name: image
+        payload:
+          action: image
+          sleep: 0.5
+          volume: 0.01
+          nb_frame: 10
+          pump_direction: FORWARD
+      - name: capture
+        payload:
+          action: capture
+          jpeg: true
+          dng: false
+      - name: settings
+        payload:
+          action: settings
+          settings:
+            shutter_speed: 125
+            iso: 150
+      - name: stop
+        payload:
+          action: stop
+    imager_image_update_config:
+      name: imager_image_update_config
+      title: imager/image/update_config (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/imager.image.update_config.json
+      examples:
+      - name: update
+        payload:
+          action: update_config
+          config:
+            sample_project: recover
+            process_pixel: 0.75
+    status_imager:
+      name: status_imager
+      title: status/imager (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.imager.json
+      examples:
+      - name: ready
+        payload:
+          status: Ready
+      - name: done
+        payload:
+          status: Done
+          path: /data/img/2026-10-29/s1/a1
+      - name: frame-saved
+        payload:
+          status: Image 1/3 saved to 2026-10-29_16-42-33-608975.jpg
+      - name: progress
+        payload:
+          type: progress
+          path: /data/img/2026-10-29/s1/a1/2026-10-29_16-42-33-608975.jpg
+          current: 1
+          total: 3
+      - name: capture
+        payload:
+          action: capture
+          jpeg: /data/captures/2026-10-29_12-00-00-000000.jpg
+          dng: null
+    segmenter_segment:
+      name: segmenter_segment
+      title: segmenter/segment command (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/segmenter.segment.json
+      examples:
+      - name: segment
+        payload:
+          action: segment
+          path:
+          - /data/img/2026-10-29/sample
+          settings:
+            force: false
+      - name: stop
+        payload:
+          action: stop
+    status_segmenter:
+      name: status_segmenter
+      title: status/segmenter (upstream, free-text status)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.segmenter.json
+      examples:
+      - name: ready
+        payload:
+          status: Ready
+      - name: done
+        payload:
+          status: Done
+    status_segmenter_object_id:
+      name: status_segmenter_object_id
+      title: status/segmenter/object_id (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.segmenter.object_id.json
+      examples:
+      - name: object
+        payload:
+          object_id: '42'
+    status_segmenter_metric:
+      name: status_segmenter_metric
+      title: status/segmenter/metric (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.segmenter.metric.json
+      examples:
+      - name: metric
+        payload:
+          name: '01_42'
+          metadata:
+            area: 1234
+            MeanHue: 12.3
+    display:
+      name: display
+      title: display (upstream, no subscriber in PlanktoSense)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/display.json
+      examples:
+      - name: clear
+        payload:
+          action: clear
+    factory_init:
+      name: factory_init
+      title: factory/init (upstream backend procedure)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/factory.init.json
+    factory_update:
+      name: factory_update
+      title: factory/update (upstream backend procedure)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/factory.update.json
+    config_wifis:
+      name: config_wifis
+      title: config/wifis (upstream backend)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/config.wifis.json
+    config_wifis_scan:
+      name: config_wifis_scan
+      title: config/wifis/scan (upstream backend procedure)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/config.wifis.scan.json
+    config_wifis_connect:
+      name: config_wifis_connect
+      title: config/wifis/connect (upstream backend procedure)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/config.wifis.connect.json
+    software_updater:
+      name: software_updater
+      title: software-updater (upstream backend procedure)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/software-updater.json
+    software_updater_status:
+      name: software_updater_status
+      title: software-updater/status (upstream backend)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/software-updater.status.json
+    software_updater_update_available:
+      name: software_updater_update_available
+      title: software-updater/update-available (upstream)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/software-updater.update-available.json
+    setup_ready:
+      name: setup_ready
+      title: setup/ready (upstream lib/setup.js)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/setup.ready.json
+    setup_update:
+      name: setup_update
+      title: setup/update (upstream frontend developer mode)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/setup.update.json
+    sensor_oxygen:
+      name: sensor_oxygen
+      title: sensor/oxygen command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.oxygen.json
+      examples:
+      - name: start
+        payload:
+          action: start
+      - name: stop
+        payload:
+          action: stop
+      - name: set-configuration
+        payload:
+          action: set-configuration
+          sample_interval: 2.0
+      - name: get-configuration
+        payload:
+          action: get-configuration
+    status_oxygen:
+      name: status_oxygen
+      title: status/oxygen
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.oxygen.json
+      examples:
+      - name: running
+        payload:
+          status: running
+      - name: error
+        payload:
+          status: error
+          detail: 'not implemented: RealOxygen.read'
+    data_oxygen:
+      name: data_oxygen
+      title: data/oxygen
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.oxygen.json
+      examples:
+      - name: sample
+        payload:
+          t: '2026-10-29T12:00:00.000Z'
+          values:
+            o2: 97.4
+            temperature: 15.2
+          unit:
+            o2: '%air_sat'
+            temperature: degC
+          seq: 17
+    sensor_ph:
+      name: sensor_ph
+      title: sensor/ph command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.ph.json
+      examples:
+      - name: start
+        payload:
+          action: start
+      - name: stop
+        payload:
+          action: stop
+      - name: set-configuration
+        payload:
+          action: set-configuration
+          sample_interval: 2.0
+      - name: get-configuration
+        payload:
+          action: get-configuration
+    status_ph:
+      name: status_ph
+      title: status/ph
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.ph.json
+      examples:
+      - name: running
+        payload:
+          status: running
+      - name: error
+        payload:
+          status: error
+          detail: 'not implemented: RealOxygen.read'
+    data_ph:
+      name: data_ph
+      title: data/ph
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.ph.json
+      examples:
+      - name: sample
+        payload:
+          t: '2026-10-29T12:00:00.000Z'
+          values:
+            ph: 8.05
+            temperature: 15.2
+          unit:
+            ph: pH
+            temperature: degC
+          seq: 17
+    sensor_salinity:
+      name: sensor_salinity
+      title: sensor/salinity command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.salinity.json
+      examples:
+      - name: start
+        payload:
+          action: start
+      - name: stop
+        payload:
+          action: stop
+      - name: set-configuration
+        payload:
+          action: set-configuration
+          sample_interval: 2.0
+      - name: get-configuration
+        payload:
+          action: get-configuration
+    status_salinity:
+      name: status_salinity
+      title: status/salinity
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.salinity.json
+      examples:
+      - name: running
+        payload:
+          status: running
+      - name: error
+        payload:
+          status: error
+          detail: 'not implemented: RealOxygen.read'
+    data_salinity:
+      name: data_salinity
+      title: data/salinity
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.salinity.json
+      examples:
+      - name: sample
+        payload:
+          t: '2026-10-29T12:00:00.000Z'
+          values:
+            salinity: 34.9
+            conductivity: 42.1
+            temperature: 15.1
+          unit:
+            salinity: PSU
+            conductivity: mS/cm
+            temperature: degC
+          seq: 17
+    sensor_pressure:
+      name: sensor_pressure
+      title: sensor/pressure command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.pressure.json
+      examples:
+      - name: start
+        payload:
+          action: start
+      - name: stop
+        payload:
+          action: stop
+      - name: set-configuration
+        payload:
+          action: set-configuration
+          sample_interval: 2.0
+      - name: get-configuration
+        payload:
+          action: get-configuration
+    status_pressure:
+      name: status_pressure
+      title: status/pressure
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.pressure.json
+      examples:
+      - name: running
+        payload:
+          status: running
+      - name: error
+        payload:
+          status: error
+          detail: 'not implemented: RealOxygen.read'
+    data_pressure:
+      name: data_pressure
+      title: data/pressure
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.pressure.json
+      examples:
+      - name: sample
+        payload:
+          t: '2026-10-29T12:00:00.000Z'
+          values:
+            p1: 101.6
+            p2: 99.8
+          unit:
+            p1: kPa
+            p2: kPa
+          seq: 17
+    sensor_optical:
+      name: sensor_optical
+      title: sensor/optical command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.optical.json
+      examples:
+      - name: start
+        payload:
+          action: start
+      - name: stop
+        payload:
+          action: stop
+      - name: set-configuration
+        payload:
+          action: set-configuration
+          sample_interval: 2.0
+      - name: get-configuration
+        payload:
+          action: get-configuration
+    status_optical:
+      name: status_optical
+      title: status/optical
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.optical.json
+      examples:
+      - name: running
+        payload:
+          status: running
+      - name: error
+        payload:
+          status: error
+          detail: 'not implemented: RealOxygen.read'
+    data_optical:
+      name: data_optical
+      title: data/optical
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.optical.json
+      examples:
+      - name: sample
+        payload:
+          t: '2026-10-29T12:00:00.000Z'
+          values:
+            pd1: 1.231
+            pd2: 1.198
+            pd3: 0.402
+            led_on: true
+          unit:
+            pd1: V
+            pd2: V
+            pd3: V
+            led_on: bool
+          seq: 17
+    sensor_classifier:
+      name: sensor_classifier
+      title: sensor/classifier command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.classifier.json
+      examples:
+      - name: start
+        payload:
+          action: start
+      - name: stop
+        payload:
+          action: stop
+      - name: set-configuration
+        payload:
+          action: set-configuration
+          sample_interval: 2.0
+      - name: get-configuration
+        payload:
+          action: get-configuration
+    status_classifier:
+      name: status_classifier
+      title: status/classifier
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.classifier.json
+      examples:
+      - name: running
+        payload:
+          status: running
+      - name: error
+        payload:
+          status: error
+          detail: 'not implemented: RealOxygen.read'
+    data_classifier:
+      name: data_classifier
+      title: data/classifier
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.classifier.json
+      examples:
+      - name: sample
+        payload:
+          t: '2026-10-29T12:00:00.000Z'
+          values:
+            label: copepoda
+            confidence: 0.87
+          unit:
+            label: class
+            confidence: '1'
+          seq: 17
+    sensor_spectrometer:
+      name: sensor_spectrometer
+      title: sensor/spectrometer command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.spectrometer.json
+      examples:
+      - name: start
+        payload:
+          action: start
+      - name: stop
+        payload:
+          action: stop
+    status_spectrometer:
+      name: status_spectrometer
+      title: status/spectrometer
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.spectrometer.json
+      examples:
+      - name: idle
+        payload:
+          status: idle
+    sensor_recorder:
+      name: sensor_recorder
+      title: sensor/recorder command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.recorder.json
+      examples:
+      - name: start
+        payload:
+          action: start
+      - name: stop
+        payload:
+          action: stop
+    status_recorder:
+      name: status_recorder
+      title: status/recorder
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.recorder.json
+      examples:
+      - name: idle
+        payload:
+          status: idle
+    data_spectrometer_chunk:
+      name: data_spectrometer_chunk
+      title: data/spectrometer/chunk
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.spectrometer.chunk.json
+      examples:
+      - name: chunk
+        payload:
+          path: /data/spectra/2026-10-29T12-00-00.000Z_000017.bin
+          t_start: '2026-10-29T12:00:00.000Z'
+          t_end: '2026-10-29T12:00:01.000Z'
+          n_spectra: 64
+    data_spectrometer_preview:
+      name: data_spectrometer_preview
+      title: data/spectrometer/preview (low rate, downsampled)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.spectrometer.preview.json
+      examples:
+      - name: preview
+        payload:
+          t: '2026-10-29T12:00:01.000Z'
+          values:
+            wavelength_nm:
+            - 340.0
+            - 500.0
+            - 660.0
+            - 820.0
+            counts:
+            - 120.0
+            - 3400.0
+            - 2100.0
+            - 300.0
+          unit:
+            wavelength_nm: nm
+            counts: counts
+          seq: 3

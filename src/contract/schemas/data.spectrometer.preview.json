@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.spectrometer.preview.json",
+  "title": "data/spectrometer/preview (low rate, downsampled)",
+  "allOf": [
+    {
+      "$ref": "_defs.json#/$defs/dataEnvelope"
+    }
+  ],
+  "properties": {
+    "values": {
+      "type": "object",
+      "required": [
+        "wavelength_nm",
+        "counts"
+      ],
+      "properties": {
+        "wavelength_nm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 512
+        },
+        "counts": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 512
+        }
+      }
+    }
+  }
+}

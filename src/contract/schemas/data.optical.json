@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.optical.json",
+  "title": "data/optical",
+  "allOf": [
+    {
+      "$ref": "_defs.json#/$defs/dataEnvelope"
+    }
+  ],
+  "properties": {
+    "values": {
+      "type": "object",
+      "required": [
+        "pd1",
+        "pd2",
+        "pd3",
+        "led_on"
+      ],
+      "properties": {
+        "pd1": {
+          "type": "number"
+        },
+        "pd2": {
+          "type": "number"
+        },
+        "pd3": {
+          "type": "number"
+        },
+        "led_on": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
