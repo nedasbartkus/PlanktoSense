@@ -11,17 +11,12 @@ This is sufficient for now, but at some point it might no longer be enough due t
   ```
   lxc launch images:debian/13 whatever
   ```
-4. map root user inside container to a range of UIDs on host (100000-165335), to prevent privilege escalation on the host
-  ```
-	echo "root:100000:65536" | sudo tee -a /etc/subuid
-	echo "root:100000:65536" | sudo tee -a /etc/subgid
-  ```
-5. since we're going to be using Docker, which wasn't meant to run in containers in the first place, it needs some filesystem backing and features so layers can be stored and stacked fast and wasting little space.
+4. since we're going to be using Docker, which wasn't meant to run in containers in the first place, it needs some filesystem backing and features so layers can be stored and stacked fast and wasting little space.
   ```
   lxc config set whatever security.nesting=true security.syscalls.intercept.mknod=true security.syscalls.intercept.setxattr=true
   ```
-6. restart container
+5. restart container
 ```
 lxc restart
 ```
-7. run commands with `lxc exec whatever -- <command>`. Type `bash` instead of <command> to get a shell in the container.
+6. run commands with `lxc exec whatever -- <command>`. Type `bash` instead of <command> to get a shell in the container.
