@@ -15,6 +15,11 @@
 #   - Are sensor readings tied to a sample run (as drawn) or continuous?
 #   - Is segmentation/classification live during capture or after it?
 # Render: d2 --layout=elk activity-sample-run.d2 activity-sample-run.svg
+#
+# Each element carries a comment telling whether the diagram must be updated
+# once that component/feature is implemented:
+#   [UPDATE ON IMPL]  -> label/shape/node will change when implemented
+#   [STABLE]          -> no diagram change expected
 # =============================================================================
 
 direction: down
@@ -30,28 +35,41 @@ classes: {
 }
 
 # --- Nodes ---------------------------------------------------------------------
+# [STABLE] unless noted otherwise below.
 start.class: start
+# [UPDATE ON IMPL] Adjust the configured parameters to what the frontend
+# actually exposes.
 configure: "[Frontend]\nConfigure sample\n(volume, frames, metadata)" {class: action}
 validate: "[Orchestrator]\nValidate configuration" {class: action}
 valid: Config valid? {class: decision}
+# [UPDATE ON IMPL] Pump-stop-settle-capture loop assumes stop-flow imaging;
+# change if continuous-flow imaging is used.
 move: "[Pump & Focus]\nPump sample volume, then stop" {class: action}
 settle: "[Pump & Focus]\nWait for flow to settle" {class: action}
 capture: "[Imager]\nCapture frame" {class: action}
 ok: Capture OK? {class: decision}
 more: Frame count reached? {class: decision}
+# [UPDATE ON IMPL] Open question: if segmentation/classification run live during
+# capture, move them inside the capture loop; if sensor readings are
+# continuous (not tied to a run), take read_do/read_spec out of this flow.
 fork: {class: bar}
 segment: "[Segmenter]\nSegment objects" {class: action}
-classify: "[Classifier]\nClassify objects (NPU)" {class: action} # todo: change based on whether we actually use it
+# [UPDATE ON IMPL] Remove (and connect segment -> join) if on-device
+# classification is not used.
+classify: "[Classifier]\nClassify objects (NPU)" {class: action}
 read_do: "[Sensor Service]\nRead DO / nutrients" {class: action}
 read_spec: "[Spectrometer Service]\nAcquire spectrum" {class: action}
 join: {class: bar}
 finish: "[Orchestrator]\nPublish run complete" {class: action}
 fail: "[Orchestrator]\nPublish error status" {class: action}
+# [UPDATE ON IMPL] If there is no logging DB, relabel to describe file-based
+# logging.
 persist: "[Logging Service]\nLog run, readings & results" {class: action}
 view: "[Frontend]\nShow results & status" {class: action}
 end.class: end
 
 # --- Control flow --------------------------------------------------------------
+# [STABLE] apart from the changes implied by the node comments above.
 start -> configure -> validate -> valid
 valid -> move: yes
 valid -> fail: no

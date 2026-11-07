@@ -12,6 +12,11 @@
 #     (sensors/*, spectrometer/*, classifier/*) are PROPOSALS — confirm.
 #   - Logging DB may not exist (dashed).
 # Render: d2 --layout=elk component.d2 component.svg
+#
+# Each element carries a comment telling whether the diagram must be updated
+# once that component/feature is implemented:
+#   [UPDATE ON IMPL]  -> label/shape/node will change when implemented
+#   [STABLE]          -> no diagram change expected
 # =============================================================================
 
 direction: down
@@ -22,11 +27,16 @@ title: "PlanktoSense — Component Diagram (Rock 5B)" {shape: text; near: top-ce
 rock: Rock 5B software {
   direction: down
 
-  frontend: Frontend (TBD)
+  # [UPDATE ON IMPL] Frontend technology not chosen yet — add it to the label
+  # once decided.
+  frontend: Frontend
+  # [STABLE]
   orchestrator: Acquisition Orchestrator
 
+  # [STABLE]
   broker: MQTT Broker (Mosquitto) {shape: queue; width: 700}
 
+  # [STABLE] Matches the MQTT skeleton service stubs.
   hardware_services: Hardware services {
     pump_focus: Pump & Focus Controller
     imager: Imager
@@ -35,37 +45,51 @@ rock: Rock 5B software {
   }
 
   processing: Processing services {
+    # [STABLE]
     segmenter: Segmenter
+    # [UPDATE ON IMPL] Remove (with its edges) if on-device classification is
+    # dropped.
     classifier: Classifier (RKNN)
+    # [STABLE]
     logger: Logging Service
   }
 
   storage: Storage {
+    # [STABLE]
     files: Image + metadata files {shape: stored_data}
-    db: Logging DB (TBD) {shape: cylinder; style.stroke-dash: 4}
+    # [UPDATE ON IMPL] May not exist (dashed = uncertain). If implemented,
+    # remove stroke-dash (here and on the logger -> db edge) and add the DB
+    # engine to the label; if dropped, delete this node and its edge.
+    db: Logging DB {shape: cylinder; style.stroke-dash: 4}
   }
 
   # --- MQTT communication (all services talk only via the broker) ------------
   # Topic labels: upstream topics kept; "(proposed)" ones are new.
+  # [STABLE] Upstream topics.
   frontend <-> broker: commands / status
   orchestrator <-> broker: orchestration
 
   broker <-> hardware_services.pump_focus: "actuator/pump\nactuator/focus"
   broker <-> hardware_services.imager: imager/image
+  broker <-> processing.segmenter: segmenter/segment
+  broker -> processing.logger: "all topics (#)"
+  # [UPDATE ON IMPL] Proposed topics — replace with the final topic names from
+  # the contract and drop "(proposed)".
   broker <-> hardware_services.sensors: "sensors/*\n(proposed)"
   broker <-> hardware_services.spectro: "spectrometer/*\n(proposed)"
-  broker <-> processing.segmenter: segmenter/segment
   broker <-> processing.classifier: "classifier/*\n(proposed)"
-  broker -> processing.logger: "all topics (#)"
 
   # --- Data access ------------------------------------------------------------
+  # [STABLE]
   hardware_services.imager -> storage.files: raw images
   processing.segmenter -> storage.files: crops
   processing.classifier -> storage.files: labels
+  # [UPDATE ON IMPL] Depends on whether the logging DB exists (see storage.db).
   processing.logger -> storage.db: logs / readings {style.stroke-dash: 4}
 }
 
 # --- External hardware (outside scope, shown as interfaces only) --------------
+# [STABLE]
 hw: External hardware {
   style.stroke-dash: 3
   camera: Camera (Pi HQ)
@@ -74,9 +98,15 @@ hw: External hardware {
   fpga: Spectrometer FPGA
 }
 
+# [UPDATE ON IMPL] CSI camera on the Rock 5B is unverified — change if a
+# different camera interface is used.
 rock.hardware_services.imager -> hw.camera: CSI
+# [STABLE]
 rock.hardware_services.pump_focus -> hw.motors: "UART (TMC2209)"
-rock.hardware_services.sensors -> hw.sensor_hw: "SPI / GPIO (TBD)"
+# [UPDATE ON IMPL] Sensor bus not decided — set to the actual bus (SPI, I2C,
+# GPIO, ...) once the sensors are wired.
+rock.hardware_services.sensors -> hw.sensor_hw: "SPI / GPIO"
+# [STABLE]
 rock.hardware_services.spectro -> hw.fpga: "USB (FT232H)"
 
 disclaimer: "Diagram & code AI-generated; contents human-architected and double-checked." {shape: text; near: bottom-center; style.font-size: 14; style.italic: true}

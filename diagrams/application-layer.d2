@@ -5,8 +5,13 @@
 #       The contents/architecture are human-architected and double-checked
 #       by the PlanktoSense team.
 #
-# Status: DRAFT (pre-implementation). Items marked TBD are open decisions.
+# Status: DRAFT (pre-implementation).
 # Render: d2 --layout=elk application-layer.d2 application-layer.svg
+#
+# Each node carries a comment telling whether the diagram must be updated
+# once that component/feature is implemented:
+#   [UPDATE ON IMPL]  -> label/shape/node will change when implemented
+#   [STABLE]          -> no diagram change expected
 # =============================================================================
 
 direction: down
@@ -15,17 +20,25 @@ title: "PlanktoSense — Application Layers (Rock 5B)" {shape: text; near: top-c
 
 # --- Layer 1: Presentation ----------------------------------------------------
 presentation: Presentation Layer {
-  frontend: Frontend (TBD) {tooltip: "Technology not decided yet"}
+  # [UPDATE ON IMPL] Frontend technology not chosen yet — add it to the label
+  # (e.g. "Frontend (React)") once decided.
+  frontend: Frontend
+  # [STABLE]
   external: External MQTT / HTTP clients
 }
 
 # --- Layer 2: Communication / Interface ---------------------------------------
 interface: Communication Layer {
+  # [STABLE] Mosquitto is already part of the MQTT skeleton.
   broker: MQTT Broker (Mosquitto) {shape: queue}
-  api: REST / WebSocket API (TBD)
+  # [UPDATE ON IMPL] Not decided whether this is REST, WebSocket, both or
+  # neither — fix the label, or delete the node if the frontend talks MQTT only.
+  api: REST / WebSocket API
 }
 
 # --- Layer 3: Application Services --------------------------------------------
+# [STABLE] Service set matches the MQTT skeleton stubs. Only update if a
+# service is added, removed, merged or split during implementation.
 services: Application Services Layer {
   grid-columns: 4
   orchestrator: Acquisition Orchestrator
@@ -38,29 +51,43 @@ services: Application Services Layer {
   logger: Logging Service
 }
 
-# --- Layer 4: Hardware Abstraction ---------------------------------------------
+# --- Layer 4: Hardware Abstraction --------------------------------------------- #todo: add more drivers based on whats implemented
 hal: Hardware Abstraction Layer {
   grid-columns: 3
+  # [UPDATE ON IMPL] Rock 5B compatibility of libcamera/picamera2 is unverified —
+  # drop the note once confirmed, or replace with the driver actually used.
   camera: Camera driver (libcamera / picamera2 — Rock compatibility unverified)
+  # [STABLE]
   motor: Stepper driver (TMC2209 over UART)
+  # [STABLE] Optionally name the concrete bus (SPI/I2C) per sensor once wired.
   gpio: GPIO / SPI (sensor bus)
+  # [STABLE]
   ftdi: USB bridge driver (FT232H)
+  # [STABLE]
   npu: RKNN runtime (RK3588 NPU)
 }
 
 # --- Layer 5: Data -------------------------------------------------------------
 data: Data Layer {
+  # [STABLE]
   files: Filesystem (images + metadata, EcoTaxa export) {shape: stored_data}
-  db: Logging database (TBD — may not exist) {shape: cylinder; style.stroke-dash: 4}
+  # [UPDATE ON IMPL] May not exist (dashed = uncertain). If implemented, remove
+  # stroke-dash and add the DB engine to the label (e.g. "SQLite"); if dropped,
+  # delete this node.
+  db: Logging database {shape: cylinder; style.stroke-dash: 4}
 }
 
 # --- Layer 6: Platform ---------------------------------------------------------
 platform: Platform Layer {
-  docker: Docker (one container per service — TBD)
+  # [UPDATE ON IMPL] One-container-per-service is the current plan — change the
+  # label if services end up grouped into fewer containers.
+  docker: Docker (one container per service)
+  # [STABLE]
   os: Linux on Radxa Rock 5B (RK3588)
 }
 
 # --- Layer dependencies (upper layer depends on lower layer) ------------------
+# [STABLE] Layer ordering is not expected to change.
 presentation -> interface
 interface -> services
 services -> hal
