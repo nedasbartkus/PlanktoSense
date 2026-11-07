@@ -1,0 +1,73 @@
+# =============================================================================
+# PlanktoSense — Activity Diagram: Sample Acquisition Run
+#
+# NOTE: This D2 code and the rendered diagram were AI-generated (Claude).
+#       The contents/architecture are human-architected and double-checked
+#       by the PlanktoSense team.
+#
+# Status: DRAFT (pre-implementation).
+# Notation: D2 has no native UML activity syntax, so UML symbols are emulated:
+#   filled circle = start, double circle = end, diamond = decision,
+#   thin black bar = fork/join.
+#   Swimlanes are replaced by a "[Service]" tag on each action, because
+#   container-based lanes produce unreadable layouts in D2.
+# Open questions:
+#   - Are sensor readings tied to a sample run (as drawn) or continuous?
+#   - Is segmentation/classification live during capture or after it?
+# Render: d2 --layout=elk activity-sample-run.d2 activity-sample-run.svg
+# =============================================================================
+
+direction: down
+
+title: "Activity — Sample Acquisition Run" {shape: text; near: top-center; style.font-size: 28; style.bold: true}
+
+classes: {
+  start: {shape: circle; width: 24; height: 24; label: ""; style.fill: black}
+  end: {shape: circle; width: 24; height: 24; label: ""; style.fill: black; style.double-border: true}
+  decision: {shape: diamond}
+  bar: {shape: rectangle; width: 300; height: 8; label: ""; style.fill: black}
+  action: {style.border-radius: 12}
+}
+
+# --- Nodes ---------------------------------------------------------------------
+start.class: start
+configure: "[Frontend]\nConfigure sample\n(volume, frames, metadata)" {class: action}
+validate: "[Orchestrator]\nValidate configuration" {class: action}
+valid: Config valid? {class: decision}
+move: "[Pump & Focus]\nPump sample volume, then stop" {class: action}
+settle: "[Pump & Focus]\nWait for flow to settle" {class: action}
+capture: "[Imager]\nCapture frame" {class: action}
+ok: Capture OK? {class: decision}
+more: Frame count reached? {class: decision}
+fork: {class: bar}
+segment: "[Segmenter]\nSegment objects" {class: action}
+classify: "[Classifier]\nClassify objects (NPU)" {class: action} # todo: change based on whether we actually use it
+read_do: "[Sensor Service]\nRead DO / nutrients" {class: action}
+read_spec: "[Spectrometer Service]\nAcquire spectrum" {class: action}
+join: {class: bar}
+finish: "[Orchestrator]\nPublish run complete" {class: action}
+fail: "[Orchestrator]\nPublish error status" {class: action}
+persist: "[Logging Service]\nLog run, readings & results" {class: action}
+view: "[Frontend]\nShow results & status" {class: action}
+end.class: end
+
+# --- Control flow --------------------------------------------------------------
+start -> configure -> validate -> valid
+valid -> move: yes
+valid -> fail: no
+move -> settle -> capture -> ok
+ok -> more: yes
+ok -> fail: no
+more -> move: "no (next frame)"
+more -> fork: yes
+
+# Parallel branches: image processing || sensor readings
+fork -> segment -> classify -> join
+fork -> read_do -> join
+fork -> read_spec -> join
+
+join -> finish -> persist
+fail -> persist
+persist -> view -> end
+
+disclaimer: "Diagram & code AI-generated; contents human-architected and double-checked." {shape: text; near: bottom-center; style.font-size: 14; style.italic: true}

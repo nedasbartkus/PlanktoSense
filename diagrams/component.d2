@@ -1,0 +1,82 @@
+# =============================================================================
+# PlanktoSense — Component Diagram (Rock 5B software only)
+#
+# NOTE: This D2 code and the rendered diagram were AI-generated (Claude).
+#       The contents/architecture are human-architected and double-checked
+#       by the PlanktoSense team.
+#
+# Status: DRAFT (pre-implementation).
+# Open questions:
+#   - Is one component == one Docker container? (undecided)
+#   - Upstream MQTT topics are kept and extended; new topic names below
+#     (sensors/*, spectrometer/*, classifier/*) are PROPOSALS — confirm.
+#   - Logging DB may not exist (dashed).
+# Render: d2 --layout=elk component.d2 component.svg
+# =============================================================================
+
+direction: down
+
+title: "PlanktoSense — Component Diagram (Rock 5B)" {shape: text; near: top-center; style.font-size: 28; style.bold: true}
+
+# --- System boundary: software running on the Rock 5B -------------------------
+rock: Rock 5B software {
+  direction: down
+
+  frontend: Frontend (TBD)
+  orchestrator: Acquisition Orchestrator
+
+  broker: MQTT Broker (Mosquitto) {shape: queue; width: 700}
+
+  hardware_services: Hardware services {
+    pump_focus: Pump & Focus Controller
+    imager: Imager
+    sensors: Sensor Service (DO, nutrients)
+    spectro: Spectrometer Service
+  }
+
+  processing: Processing services {
+    segmenter: Segmenter
+    classifier: Classifier (RKNN)
+    logger: Logging Service
+  }
+
+  storage: Storage {
+    files: Image + metadata files {shape: stored_data}
+    db: Logging DB (TBD) {shape: cylinder; style.stroke-dash: 4}
+  }
+
+  # --- MQTT communication (all services talk only via the broker) ------------
+  # Topic labels: upstream topics kept; "(proposed)" ones are new.
+  frontend <-> broker: commands / status
+  orchestrator <-> broker: orchestration
+
+  broker <-> hardware_services.pump_focus: "actuator/pump\nactuator/focus"
+  broker <-> hardware_services.imager: imager/image
+  broker <-> hardware_services.sensors: "sensors/*\n(proposed)"
+  broker <-> hardware_services.spectro: "spectrometer/*\n(proposed)"
+  broker <-> processing.segmenter: segmenter/segment
+  broker <-> processing.classifier: "classifier/*\n(proposed)"
+  broker -> processing.logger: "all topics (#)"
+
+  # --- Data access ------------------------------------------------------------
+  hardware_services.imager -> storage.files: raw images
+  processing.segmenter -> storage.files: crops
+  processing.classifier -> storage.files: labels
+  processing.logger -> storage.db: logs / readings {style.stroke-dash: 4}
+}
+
+# --- External hardware (outside scope, shown as interfaces only) --------------
+hw: External hardware {
+  style.stroke-dash: 3
+  camera: Camera (Pi HQ)
+  motors: Pump + focus steppers
+  sensor_hw: DO / nutrient sensors
+  fpga: Spectrometer FPGA
+}
+
+rock.hardware_services.imager -> hw.camera: CSI
+rock.hardware_services.pump_focus -> hw.motors: "UART (TMC2209)"
+rock.hardware_services.sensors -> hw.sensor_hw: "SPI / GPIO (TBD)"
+rock.hardware_services.spectro -> hw.fpga: "USB (FT232H)"
+
+disclaimer: "Diagram & code AI-generated; contents human-architected and double-checked." {shape: text; near: bottom-center; style.font-size: 14; style.italic: true}
