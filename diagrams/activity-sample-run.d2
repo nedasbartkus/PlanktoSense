@@ -1,0 +1,91 @@
+# =============================================================================
+# PlanktoSense — Activity Diagram: Sample Acquisition Run
+#
+# NOTE: This D2 code and the rendered diagram were AI-generated (Claude).
+#       The contents/architecture are human-architected and double-checked
+#       by the PlanktoSense team.
+#
+# Status: DRAFT (pre-implementation).
+# Notation: D2 has no native UML activity syntax, so UML symbols are emulated:
+#   filled circle = start, double circle = end, diamond = decision,
+#   thin black bar = fork/join.
+#   Swimlanes are replaced by a "[Service]" tag on each action, because
+#   container-based lanes produce unreadable layouts in D2.
+# Open questions:
+#   - Are sensor readings tied to a sample run (as drawn) or continuous?
+#   - Is segmentation/classification live during capture or after it?
+# Render: d2 --layout=elk activity-sample-run.d2 activity-sample-run.svg
+#
+# Each element carries a comment telling whether the diagram must be updated
+# once that component/feature is implemented:
+#   [UPDATE ON IMPL]  -> label/shape/node will change when implemented
+#   [STABLE]          -> no diagram change expected
+# =============================================================================
+
+direction: down
+
+title: "Activity — Sample Acquisition Run" {shape: text; near: top-center; style.font-size: 28; style.bold: true}
+
+classes: {
+  start: {shape: circle; width: 24; height: 24; label: ""; style.fill: black}
+  end: {shape: circle; width: 24; height: 24; label: ""; style.fill: black; style.double-border: true}
+  decision: {shape: diamond}
+  bar: {shape: rectangle; width: 300; height: 8; label: ""; style.fill: black}
+  action: {style.border-radius: 12}
+}
+
+# --- Nodes ---------------------------------------------------------------------
+# [STABLE] unless noted otherwise below.
+start.class: start
+# [UPDATE ON IMPL] Adjust the configured parameters to what the frontend
+# actually exposes.
+configure: "[Frontend]\nConfigure sample\n(volume, frames, metadata)" {class: action}
+validate: "[Orchestrator]\nValidate configuration" {class: action}
+valid: Config valid? {class: decision}
+# [UPDATE ON IMPL] Pump-stop-settle-capture loop assumes stop-flow imaging;
+# change if continuous-flow imaging is used.
+move: "[Pump & Focus]\nPump sample volume, then stop" {class: action}
+settle: "[Pump & Focus]\nWait for flow to settle" {class: action}
+capture: "[Imager]\nCapture frame" {class: action}
+ok: Capture OK? {class: decision}
+more: Frame count reached? {class: decision}
+# [UPDATE ON IMPL] Open question: if segmentation/classification run live during
+# capture, move them inside the capture loop; if sensor readings are
+# continuous (not tied to a run), take read_do/read_spec out of this flow.
+fork: {class: bar}
+segment: "[Segmenter]\nSegment objects" {class: action}
+# [UPDATE ON IMPL] Remove (and connect segment -> join) if on-device
+# classification is not used.
+classify: "[Classifier]\nClassify objects (NPU)" {class: action}
+read_do: "[Sensor Service]\nRead DO / nutrients" {class: action}
+read_spec: "[Spectrometer Service]\nAcquire spectrum" {class: action}
+join: {class: bar}
+finish: "[Orchestrator]\nPublish run complete" {class: action}
+fail: "[Orchestrator]\nPublish error status" {class: action}
+# [UPDATE ON IMPL] If there is no logging DB, relabel to describe file-based
+# logging.
+persist: "[Logging Service]\nLog run, readings & results" {class: action}
+view: "[Frontend]\nShow results & status" {class: action}
+end.class: end
+
+# --- Control flow --------------------------------------------------------------
+# [STABLE] apart from the changes implied by the node comments above.
+start -> configure -> validate -> valid
+valid -> move: yes
+valid -> fail: no
+move -> settle -> capture -> ok
+ok -> more: yes
+ok -> fail: no
+more -> move: "no (next frame)"
+more -> fork: yes
+
+# Parallel branches: image processing || sensor readings
+fork -> segment -> classify -> join
+fork -> read_do -> join
+fork -> read_spec -> join
+
+join -> finish -> persist
+fail -> persist
+persist -> view -> end
+
+disclaimer: "Diagram & code AI-generated; contents human-architected and double-checked." {shape: text; near: bottom-center; style.font-size: 14; style.italic: true}
