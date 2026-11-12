@@ -7,16 +7,22 @@ This is sufficient for now, but at some point it might no longer be enough due t
   ```
   sudo lxd init --auto
   ```
-3. launch debian 13, name the container whatever
+3. launch debian 13, name the container planktosense
   ```
-  lxc launch images:debian/13 whatever
+  lxc launch images:debian/13 planktosense
   ```
 4. since we're going to be using Docker, which wasn't meant to run in containers in the first place, it needs some filesystem backing and features so layers can be stored and stacked fast and wasting little space.
   ```
-  lxc config set whatever security.nesting=true security.syscalls.intercept.mknod=true security.syscalls.intercept.setxattr=true
+  lxc config set planktosense security.nesting=true security.syscalls.intercept.mknod=true security.syscalls.intercept.setxattr=true
+  ```
+  Set up storage pool and volume
+  ```
+  lxc storage create docker btrfs
+  lxc storage volume create docker planktosense
+  lxc config device add planktosense docker disk pool=docker source=planktosense path=/var/lib/docker
   ```
 5. restart container
 ```
 lxc restart
 ```
-6. run commands with `lxc exec whatever -- <command>`. Type `bash` instead of <command> to get a shell in the container.
+6. run commands with `lxc exec planktosense -- <command>`. Type `bash` instead of <command> to get a shell in the container.
