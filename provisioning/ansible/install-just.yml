@@ -1,0 +1,9 @@
+- name: Install just task runner
+  hosts: r5b
+  become: yes
+  tasks:
+    - name: Install just if not present
+      ansible.builtin.apt:
+        name: just
+        state: present
+        update_cache: false
