@@ -13,17 +13,17 @@ from morphocut.stream import Enumerate, Unpack
 # that should be carried out on the objects of the stream.
 with Pipeline() as p:
     # Corresponds to `for base_path in ["/path/a", "/path/b", "/path/c"]:`
-    base_path = Unpack(["/path/a", "/path/b", "/path/c"])
+    #base_path = Unpack(["/path/a", "/path/b", "/path/c"])
 
     # Number the objects in the stream
     running_number = Enumerate()
 
     # Call calls regular Python functions.
     # Here, a subpath is appended to base_path.
-    pattern = Call(os.path.join, base_path, "subpath/to/input/files/*.jpg")
+    #pattern = Call(os.path.join, base_path, "subpath/to/input/files/*.jpg")
 
     # Corresponds to `for path in glob(pattern):`
-    path = Glob(pattern)
+    path = Glob("/data/images/**/*.png/")
 
     # Remove path and extension from the filename
     source_basename = Call(lambda x: os.path.splitext(os.path.basename(x))[0], path)
@@ -57,7 +57,7 @@ with Pipeline() as p:
         # End of parallel execution
 
     # Store results
-    EcotaxaWriter("archive.zip", (roi_name, roi_image), meta)
+    EcotaxaWriter("export-to-ecotaxa.zip", (roi_name, roi_image), meta)
 
 # After the Pipeline was defined, it can be executed.
 # A stream is created and transformed by the operations
