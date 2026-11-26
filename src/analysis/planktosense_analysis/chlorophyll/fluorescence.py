@@ -14,6 +14,8 @@ The spectra are already in counts per ms, so the result does not depend on integ
 Unit: RFU, defined here as baseline-corrected counts·nm per ms of integration.
 
 SNR = integral / (shoulder RMS residual · pixel spacing · sqrt(pixels in band)).
+PEAK_SHIFTED: the highest point of the baseline-corrected spectrum (peak search window) is
+outside ``expected_peak_nm`` while standing at least 5 shoulder-RMS above the baseline.
 """
 
 from collections.abc import Mapping
@@ -26,6 +28,9 @@ from ..flags import DEFAULT_FATAL_FLAGS, QualityFlag, parse_flags
 from ..processing import integrate, linear_baseline, subtract_blank
 from ..spectrum import Spectrum
 from .base import ChlorophyllMethod, RelativeEstimate, inherited_flags, pair
+
+#: A peak this many shoulder-noise RMS above the baseline is "clear" (PEAK_SHIFTED check).
+PEAK_PROMINENCE = 5.0
 
 
 @dataclass(frozen=True)
@@ -77,7 +82,8 @@ class FluorescenceConfig:
             ),
             peak_search_nm=pair(data.get("peak_search_nm", d.peak_search_nm), "peak_search_nm"),
             min_snr=float(data.get("min_snr", d.min_snr)),
-            excitation_reference=None if ref is None else float(ref),
+            # TOML has no null: false (or 0) also means "no normalisation".
+            excitation_reference=None if ref is None or ref is False or ref == 0 else float(ref),
             fatal_flags=parse_flags(data["fatal_flags"])
             if "fatal_flags" in data
             else d.fatal_flags,
@@ -124,19 +130,25 @@ class FluorescenceBandIntegral(ChlorophyllMethod[FluorescenceConfig]):
         snr = abs(integral) / noise if noise > 0 else float("inf")
 
         search = sample.window_mask(*config.peak_search_nm)
-        peak_nm = float(wl[search][int(np.argmax(corrected[search]))])
+        i_peak = int(np.argmax(corrected[search]))
+        peak_nm = float(wl[search][i_peak])
+        peak_height = float(corrected[search][i_peak])
+        prominence = peak_height / shoulder_rms if shoulder_rms > 0 else float("inf")
 
         diagnostics = {
             "band_integral": integral,
             "snr": round(snr, 3) if np.isfinite(snr) else 1e9,
             "peak_nm": peak_nm,
+            "peak_prominence": round(prominence, 3) if np.isfinite(prominence) else 1e9,
             "shoulder_rms": shoulder_rms,
             "baseline_at_685nm": float(np.interp(685.0, wl, baseline)),
         }
         if snr < config.min_snr:
             flags.add(QualityFlag.LOW_SNR)
-        elif not config.expected_peak_nm[0] <= peak_nm <= config.expected_peak_nm[1]:
-            # Only meaningful when there is a real peak above the noise.
+        # Checked whenever a clear peak stands out (not only at high band SNR): a peak shifted
+        # into a shoulder window spoils the baseline and the SNR, and must still be reported.
+        in_window = config.expected_peak_nm[0] <= peak_nm <= config.expected_peak_nm[1]
+        if prominence >= PEAK_PROMINENCE and not in_window:
             flags.add(QualityFlag.PEAK_SHIFTED)
 
         value = integral

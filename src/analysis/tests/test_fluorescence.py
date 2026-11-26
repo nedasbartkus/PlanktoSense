@@ -129,6 +129,9 @@ def test_missing_sample_phase_raises():
 def test_config_round_trip_and_validation():
     cfg = FluorescenceConfig(band_nm=(672.0, 698.0), blank_phase="blank")
     assert FluorescenceConfig.from_dict(cfg.to_dict()) == cfg
+    assert (
+        FluorescenceConfig.from_dict({"excitation_reference": False}).excitation_reference is None
+    )
     with pytest.raises(ValueError, match="unknown"):
         FluorescenceConfig.from_dict({"bandd_nm": [1, 2]})
     with pytest.raises(ValueError, match="lo must be < hi"):
