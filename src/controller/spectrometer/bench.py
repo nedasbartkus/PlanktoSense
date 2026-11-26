@@ -170,23 +170,26 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
-    report = {
-        "machine": f"{platform.machine()} {platform.processor() or ''} ({os.cpu_count()} CPUs)",
-        "python": platform.python_version(),
-        "numpy": np.__version__,
-        "micro": {k: round(v, 3) for k, v in micro().items()},
-        "end_to_end": end_to_end(args.seconds, args.rate, args.batch),
-    }
+    machine = f"{platform.machine()} {platform.processor() or ''} ({os.cpu_count()} CPUs)"
+    stages = {k: round(v, 3) for k, v in micro().items()}
+    e2e = end_to_end(args.seconds, args.rate, args.batch)
     if args.json:
+        report = {
+            "machine": machine,
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "micro": stages,
+            "end_to_end": e2e,
+        }
         print(json.dumps(report, indent=2))
         return
-    print(f"machine: {report['machine']}, Python {report['python']}, numpy {report['numpy']}")
+    print(f"machine: {machine}, Python {platform.python_version()}, numpy {np.__version__}")
     print("stage micro-benchmarks (one thread, frames/s):")
-    for key, value in report["micro"].items():
+    for key, value in stages.items():
         print(f"  {key:40s} {value:>14,.3f}")
     print("end to end (client + averager; fake Red Pitaya in another process):")
-    for key, value in report["end_to_end"].items():
-        print(f"  {key:40s} {value}")
+    for key, item in e2e.items():
+        print(f"  {key:40s} {item}")
 
 
 if __name__ == "__main__":
