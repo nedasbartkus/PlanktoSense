@@ -1,0 +1,32 @@
+# Spectrometer against a fake Red Pitaya (simulator + PSF0 TCP server, optional faults):
+#   docker compose -f compose.yaml -f compose.fake-hw.yaml up --build     (or `just fake-hw`)
+# Exercises the real network client, protocol, reconnects and fault handling without hardware.
+# Faults: FAKE_REDPITAYA_FAULTS="drop=0.01,crc=0.001,disconnect=20000" just fake-hw
+
+services:
+  fake-redpitaya:
+    image: planktosense/controller:dev
+    restart: unless-stopped
+    command:
+      - python
+      - -m
+      - spectrometer.fake_redpitaya
+      - --port=5555
+      - --scenario=${FAKE_REDPITAYA_SCENARIO:-normal}
+      - --faults=${FAKE_REDPITAYA_FAULTS:-}
+    environment:
+      TZ: UTC
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  spectrometer:
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      fake-redpitaya:
+        condition: service_started
+    environment:
+      SPECTROMETER_SOURCE: redpitaya
+      REDPITAYA_HOST: fake-redpitaya
+      REDPITAYA_PORT: "5555"

@@ -102,6 +102,18 @@ hardware := "docker compose -f compose.yaml -f compose.hardware.yaml"
 mock:
     {{ compose }} up --build
 
+# Laptop: like `mock`, but the spectrometer talks TCP to a fake Red Pitaya (protocol + faults)
+fake-hw:
+    {{ compose }} -f compose.yaml -f compose.fake-hw.yaml up --build
+
+# Fake Red Pitaya on the host (port 5555), e.g. for `just --justfile controller/spectrometer/justfile dev`
+fake-redpitaya *args:
+    cd controller && uv run --no-default-groups python -m spectrometer.fake_redpitaya {{ args }}
+
+# Spectrometer benchmark: can the Rock-side client + averager keep up with 4672 frames/s?
+bench-spectrometer *args:
+    cd controller && uv run --no-default-groups python -m spectrometer.bench {{ args }}
+
 # Rock 5B: build and run the stack with real hardware drivers (HAL=real), detached
 up:
     {{ hardware }} up -d --build

@@ -125,9 +125,17 @@ services:
     command: ["python", "-m", "optical.main"]
     healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "optical"] }
 
+  # Hamamatsu S11639-01 via Red Pitaya; mock: in-process simulator (SPECTROMETER_SOURCE=simulator).
+  # Full TCP path against a fake Red Pitaya: add -f compose.fake-hw.yaml (`just fake-hw`).
   spectrometer:
     <<: *python-service
     command: ["python", "-m", "spectrometer.main"]
+    environment:
+      <<: *python-env
+      SPECTRUM_STORE: "npz,raw"   # raw chunks too, so data/spectrometer/chunk shows up
+      RETENTION_MAX_GB: "1"       # keep a laptop disk safe
+      MEASURE_INTERVAL: "30"      # one measurement every 30 s
+      IDLE_MODE: "live"           # live preview between measurements
     healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "spectrometer"] }
 
   classifier:
