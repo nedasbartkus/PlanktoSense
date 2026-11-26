@@ -197,10 +197,16 @@ class FrameBatch:
             gaps=self.gaps,
         )
 
-    def head(self, n: int) -> "FrameBatch":
+    def slice(self, start: int, stop: int) -> "FrameBatch":
+        """Frames ``start:stop``; the batch's gaps stay with the first slice."""
         mask = np.zeros(len(self), dtype=bool)
-        mask[:n] = True
-        return self.select(mask)
+        mask[start:stop] = True
+        part = self.select(mask)
+        part.gaps = self.gaps if start == 0 else 0
+        return part
+
+    def head(self, n: int) -> "FrameBatch":
+        return self.slice(0, n)
 
 
 class FrameSource(SensorHAL):

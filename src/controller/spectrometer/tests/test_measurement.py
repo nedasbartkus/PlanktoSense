@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright PlanktoSense contributors, based on the PlanktoScope project.
 import threading
+from typing import Any
 
 import numpy as np
 import pytest
@@ -29,7 +30,7 @@ SEQ = MeasurementSequence(
 )
 
 
-def sim_source(**kw) -> SimulatedFrameSource:
+def sim_source(**kw: Any) -> SimulatedFrameSource:
     return SimulatedFrameSource(SpectrumSimulator(SimulatorConfig(seed=2, **kw)), realtime=False)
 
 

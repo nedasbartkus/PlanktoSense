@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright PlanktoSense contributors, based on the PlanktoScope project.
 import random
+from typing import Any
 import zlib
 
 import numpy as np
@@ -29,7 +30,7 @@ from spectrometer.protocol import (
 N = 2048
 
 
-def frame(counter: int, value: int | None = None, **kw) -> tuple[bytes, np.ndarray]:
+def frame(counter: int, value: int | None = None, **kw: Any) -> tuple[bytes, np.ndarray]:
     rng = np.random.default_rng(counter)
     pixels = (
         np.full(N, value, dtype=np.uint16)

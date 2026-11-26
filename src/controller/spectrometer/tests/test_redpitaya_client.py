@@ -3,6 +3,8 @@
 """RedPitayaFrameSource against FakeRedPitayaServer, one test per fault."""
 
 import socket
+from collections.abc import Iterator
+from typing import Any
 import threading
 import time
 from contextlib import contextmanager
@@ -28,7 +30,9 @@ FAST = AcquisitionSettings(1000, 1)  # 1000 frames/s
 
 
 @contextmanager
-def rig(faults: str = "", queue_frames: int = 16384, connect: bool = True, **server_kw):
+def rig(
+    faults: str = "", queue_frames: int = 16384, connect: bool = True, **server_kw: Any
+) -> Iterator[tuple[FakeRedPitayaServer, RedPitayaFrameSource]]:
     server = FakeRedPitayaServer(
         simulator=SpectrumSimulator(SimulatorConfig(seed=3)),
         faults=FaultConfig.parse(faults),
@@ -54,10 +58,15 @@ def rig(faults: str = "", queue_frames: int = 16384, connect: bool = True, **ser
         server.stop()
 
 
-def collect(client, n: int, timeout: float = 10.0):
-    counters, gaps, sids, flags = [], 0, [], []
+def collect(
+    client: RedPitayaFrameSource, n: int, timeout: float = 10.0
+) -> tuple[np.ndarray, int, np.ndarray, np.ndarray]:
+    counters: list[np.ndarray] = []
+    sids: list[np.ndarray] = []
+    flags: list[np.ndarray] = []
+    gaps = 0
     deadline = time.monotonic() + timeout
-    while sum(map(len, counters)) < n and time.monotonic() < deadline:
+    while sum(len(c) for c in counters) < n and time.monotonic() < deadline:
         batch = client.read_frames(512, 0.2)
         gaps += batch.gaps
         if len(batch):
@@ -68,7 +77,7 @@ def collect(client, n: int, timeout: float = 10.0):
     return np.concatenate(counters), gaps, np.concatenate(sids), np.concatenate(flags)
 
 
-def start(client, settings=FAST) -> int:
+def start(client: RedPitayaFrameSource, settings: AcquisitionSettings = FAST) -> int:
     sid = client.apply_settings(settings)
     client.start_stream()
     return sid

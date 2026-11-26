@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright PlanktoSense contributors, based on the PlanktoScope project.
 import time
+from typing import Any
 
 import numpy as np
 import pytest
@@ -14,7 +15,7 @@ from spectrometer.sources.redpitaya import RedPitayaFrameSource
 from spectrometer.sources.simulated import SimulatedFrameSource
 
 
-def source(**kw) -> SimulatedFrameSource:
+def source(**kw: Any) -> SimulatedFrameSource:
     return SimulatedFrameSource(SpectrumSimulator(SimulatorConfig(seed=1, **kw)), realtime=False)
 
 

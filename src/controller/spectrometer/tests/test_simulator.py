@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright PlanktoSense contributors, based on the PlanktoScope project.
 import socket
+from typing import Any
 import time
 
 import numpy as np
@@ -10,6 +11,7 @@ from planktosense_analysis.spectrum import AcquisitionSettings
 from spectrometer.fake_redpitaya import FakeRedPitayaServer, FaultConfig
 from spectrometer.protocol import (
     FrameFlags,
+    Message,
     MsgType,
     StreamDecoder,
     decode_frame,
@@ -28,7 +30,7 @@ DARK = AcquisitionSettings(10_000, 0)
 EXC = AcquisitionSettings(10_000, 1)
 
 
-def sim(**kw) -> SpectrumSimulator:
+def sim(**kw: Any) -> SpectrumSimulator:
     return SpectrumSimulator(SimulatorConfig(seed=1, **kw))
 
 
@@ -121,9 +123,9 @@ class RawClient:
     def __init__(self, port: int) -> None:
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
         self.decoder = StreamDecoder()
-        self.inbox: list = []
+        self.inbox: list[Message] = []
 
-    def next(self, msg_type: int, timeout: float = 5.0):
+    def next(self, msg_type: int, timeout: float = 5.0) -> Message:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             for i, m in enumerate(self.inbox):
@@ -132,7 +134,7 @@ class RawClient:
             self.inbox += self.decoder.feed(self.sock.recv(65536))
         raise TimeoutError(msg_type)
 
-    def command(self, cmd_id: int, cmd: str, **params) -> dict:
+    def command(self, cmd_id: int, cmd: str, **params: Any) -> dict[str, Any]:
         self.sock.sendall(encode_command(cmd_id, cmd, **params))
         while True:
             reply = decode_json(self.next(MsgType.REPLY).payload)
