@@ -148,6 +148,7 @@ class FakeRedPitayaServer:
         self.counter = 0
         self.sim_time = 0.0
         self._changing = False
+        self._overrun = False
         self._pool: dict[AcquisitionSettings, list[bytes]] = {}
 
     @property
@@ -331,7 +332,6 @@ class FakeRedPitayaServer:
 
     def _send_frames(self, conn: _Connection, n: int) -> None:
         f = self.faults
-        overrun = False
         chunks: list[bytes] = []
         period = self._period()
         for pixels in self._pixels(n):
@@ -340,12 +340,12 @@ class FakeRedPitayaServer:
             self.sim_time += period
             if f.drop and self._rand.random() < f.drop:
                 self.stats.frames_dropped += 1
-                overrun = True
+                self._overrun = True
                 continue
             flags = 0
-            if overrun:
+            if self._overrun:
                 flags |= FrameFlags.OVERRUN
-                overrun = False
+                self._overrun = False
             if self._changing:
                 flags |= FrameFlags.SETTINGS_CHANGING
                 self._changing = False
