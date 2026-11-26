@@ -173,7 +173,7 @@ def test_raw_paused_and_queue_full(tmp_path):
 
 def test_make_stores(tmp_path):
     stores = make_stores(["npz", " raw ", "npz"], tmp_path)
-    assert [s.name for s in stores] == ["npz", "raw"]
+    assert [s.store_name for s in stores] == ["npz", "raw"]
     for s in stores:
         s.close()
     with pytest.raises(ValueError, match="unknown spectrum store"):

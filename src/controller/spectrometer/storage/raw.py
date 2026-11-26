@@ -44,7 +44,7 @@ class _Job:
 
 
 class RawChunkStore(SpectrumStore):
-    name = "raw"
+    store_name = "raw"
     extension = ".bin"
 
     def __init__(

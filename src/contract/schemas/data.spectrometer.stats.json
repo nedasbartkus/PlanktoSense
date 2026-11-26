@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.spectrometer.stats.json",
+  "title": "data/spectrometer/stats",
+  "description": "Link and storage health, every STATS_INTERVAL s. Counters are cumulative since the service started.",
+  "allOf": [
+    {
+      "$ref": "_defs.json#/$defs/dataEnvelope"
+    }
+  ],
+  "properties": {
+    "values": {
+      "type": "object",
+      "required": [
+        "source",
+        "link",
+        "frame_rate_hz",
+        "frames_received",
+        "frames_dropped",
+        "queue_overflows",
+        "storage_warning"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "simulator",
+            "replay",
+            "redpitaya",
+            "gaudi"
+          ]
+        },
+        "link": {
+          "enum": [
+            "local",
+            "disconnected",
+            "connecting",
+            "connected",
+            "version_mismatch",
+            "not_implemented"
+          ]
+        },
+        "frame_rate_hz": {
+          "type": "number",
+          "minimum": 0
+        },
+        "frames_received": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frames_dropped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "queue_overflows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "crc_errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "resyncs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "malformed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown_messages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reconnects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "measurements": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_measurement_id": {
+          "type": "string"
+        },
+        "raw_chunks_dropped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "storage_used_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "storage_used_fraction": {
+          "type": "number",
+          "minimum": 0
+        },
+        "storage_free_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "storage_warning": {
+          "type": "boolean"
+        },
+        "raw_paused": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

@@ -173,7 +173,7 @@ class RawChunk:
 
 
 class SpectrumStore(ABC):
-    name: ClassVar[str] = ""
+    store_name: ClassVar[str] = ""
     extension: ClassVar[str] = ""
 
     def __init__(self, root: str | Path) -> None:

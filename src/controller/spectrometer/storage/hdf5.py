@@ -35,7 +35,7 @@ def _h5py() -> Any:
 
 
 class Hdf5Store(SpectrumStore):
-    name = "hdf5"
+    store_name = "hdf5"
     extension = ".h5"
 
     def __init__(self, root: str | Path) -> None:
@@ -49,7 +49,7 @@ class Hdf5Store(SpectrumStore):
                 f.attrs["metadata_json"] = dumps_metadata(record)
                 for key, array in record.arrays().items():
                     f.create_dataset(key, data=np.asarray(array), compression="gzip")
-        return [StoredFile(self.name, str(path), record.measurement_id)]
+        return [StoredFile(self.store_name, str(path), record.measurement_id)]
 
     def read_measurement(self, path: str | Path) -> LoadedMeasurement:
         arrays: dict[str, np.ndarray] = {}

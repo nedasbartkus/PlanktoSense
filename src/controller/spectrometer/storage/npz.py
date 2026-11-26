@@ -25,7 +25,7 @@ from .base import (
 
 
 class NpzStore(SpectrumStore):
-    name = "npz"
+    store_name = "npz"
     extension = ".npz"
 
     def write_measurement(self, record: MeasurementRecord) -> list[StoredFile]:
@@ -35,7 +35,7 @@ class NpzStore(SpectrumStore):
         with atomic_path(path) as tmp:
             with open(tmp, "wb") as f:
                 np.savez_compressed(f, **arrays)
-        return [StoredFile(self.name, str(path), record.measurement_id)]
+        return [StoredFile(self.store_name, str(path), record.measurement_id)]
 
     def read_measurement(self, path: str | Path) -> LoadedMeasurement:
         with np.load(path, allow_pickle=False) as data:
