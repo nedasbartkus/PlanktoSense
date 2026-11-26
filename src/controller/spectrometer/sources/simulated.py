@@ -48,6 +48,10 @@ class SimulatedFrameSource(FrameSource):
         self._stats = LinkStats(link=LinkState.LOCAL)
         self._rate_window: tuple[float, int] = (time.monotonic(), 0)
 
+    @property
+    def streaming(self) -> bool:
+        return self._streaming
+
     def info(self) -> SourceInfo:
         return SourceInfo.from_info(self.kind, self.sim.info())
 

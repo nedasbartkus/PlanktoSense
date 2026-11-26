@@ -5,7 +5,7 @@
 Layout under ``SPECTRA_DIR`` (default ``/data/spectra``)::
 
     measurements/YYYY-MM-DD/<measurement_id>.npz|.h5   averaged + processed spectra, results
-    references/<measurement_id>.npz                    clean-water references and darks
+    references/<kind>_<measurement_id>.npz             clean-water references and darks
     raw/YYYY-MM-DD/<measurement_id>_<phase>_<n>.bin    raw frames (optional) + .json sidecar
 
 Every file, sidecar and MQTT message of a measurement carries the same ``measurement_id``.
@@ -182,9 +182,9 @@ class SpectrumStore(ABC):
     def measurement_path(self, record: MeasurementRecord) -> Path:
         if record.kind == "measurement":
             folder = self.root / "measurements" / day_of(record.measurement_id)
-        else:
-            folder = self.root / "references"
-        return folder / f"{record.measurement_id}{self.extension}"
+            return folder / f"{record.measurement_id}{self.extension}"
+        # references/reference_<id>.npz, references/dark_<id>.npz
+        return self.root / "references" / f"{record.kind}_{record.measurement_id}{self.extension}"
 
     @abstractmethod
     def write_measurement(self, record: MeasurementRecord) -> list[StoredFile]:

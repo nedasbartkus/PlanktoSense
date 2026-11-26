@@ -8,7 +8,7 @@ Order of deletion:
 2. while over ``max_bytes`` or below ``min_free_bytes`` of free disk: the oldest **raw** chunks
    (``.bin`` + sidecar together), then the oldest **measurement** files.
 
-The newest file in ``references/`` is never deleted (it is needed to measure). Leftover temp
+The newest file of each kind in ``references/`` (``reference_*``, ``dark_*``) is never deleted. Leftover temp
 files older than an hour (from a crash mid-write) are removed. If the limits still cannot be met,
 ``raw_paused`` is set so the service stops writing raw frames. ``warning`` is set from
 ``warn_fraction`` of ``max_bytes`` (or when raw is paused); the service publishes it.
@@ -121,8 +121,12 @@ class RetentionManager:
         now = time.time() if now is None else now
         p = self.policy
         items = self._scan(now)
-        refs = [i for i in items if i.category == "references"]
-        protected = {id(refs[-1])} if refs else set()
+        # The newest reference / dark capture of each kind is needed to measure: keep it.
+        newest: dict[str, _Item] = {}
+        for item in items:  # sorted oldest first
+            if item.category == "references":
+                newest[item.paths[0].name.split("_", 1)[0]] = item
+        protected = {id(i) for i in newest.values()}
         report = RetentionReport(max_bytes=p.max_bytes)
 
         def delete(item: _Item, why: str) -> None:

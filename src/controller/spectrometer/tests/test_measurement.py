@@ -63,7 +63,7 @@ def test_runs_phases_and_tags_results():
     sim = src.sim
     np.testing.assert_allclose(dark.mean, sim.expected_counts(dark.settings), atol=3)
     assert sample.mean.max() > dark.mean.max() + 500
-    assert not src._streaming  # LEDs off afterwards
+    assert not src.streaming  # LEDs off afterwards
 
 
 def test_per_phase_n_average():

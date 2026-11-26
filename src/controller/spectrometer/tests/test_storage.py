@@ -97,7 +97,7 @@ def test_npz_round_trip(tmp_path):
 
 def test_references_go_to_their_own_folder(tmp_path):
     [stored] = NpzStore(tmp_path).write_measurement(measure(kind="reference"))
-    assert "/references/" in stored.path
+    assert "/references/reference_" in stored.path
 
 
 def test_hdf5_round_trip(tmp_path):
@@ -197,8 +197,8 @@ def test_retention_age_and_size(tmp_path):
     raw_json = touch(tmp_path / "raw/d2/a_dark_0000.json", 50, 3600, now)
     newer_raw = touch(tmp_path / "raw/d2/b_dark_0000.bin", 1000, 60, now)
     meas = touch(tmp_path / "measurements/d2/m.npz", 500, 7200, now)
-    ref_old = touch(tmp_path / "references/r1.npz", 300, 50 * 86400, now)
-    ref_new = touch(tmp_path / "references/r2.npz", 300, 100, now)
+    ref_old = touch(tmp_path / "references/reference_r1.npz", 300, 50 * 86400, now)
+    ref_new = touch(tmp_path / "references/reference_r2.npz", 300, 100, now)
     stale_tmp = touch(tmp_path / "raw/d2/.x.bin.abc.tmp", 10, 7200, now)
 
     policy = RetentionPolicy(max_bytes=2500, max_age_s=30 * 86400, min_free_bytes=None)
@@ -214,13 +214,14 @@ def test_retention_age_and_size(tmp_path):
 
 def test_retention_keeps_newest_reference_and_pauses_raw(tmp_path):
     now = time.time()
-    ref = touch(tmp_path / "references/r.npz", 300, 100 * 86400, now)
+    ref = touch(tmp_path / "references/reference_r.npz", 300, 100 * 86400, now)
+    dark = touch(tmp_path / "references/dark_d.npz", 300, 10, now)  # newer, other kind
     touch(tmp_path / "raw/d/a_s_0000.bin", 1000, 10, now)
     policy = RetentionPolicy(max_bytes=100, max_age_s=86400, min_free_bytes=None)
     report = RetentionManager(tmp_path, policy).enforce(now)
-    assert ref.exists()  # never delete the reference in use
+    assert ref.exists() and dark.exists()  # never delete the reference / dark in use
     assert report.raw_paused and report.warning
-    assert report.to_dict()["storage_used_bytes"] == 300
+    assert report.to_dict()["storage_used_bytes"] == 600
 
 
 def test_retention_min_free(tmp_path):
