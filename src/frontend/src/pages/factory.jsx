@@ -1,18 +1,71 @@
 // TODO Adjust to Rock 5B
 import "../index.css"
+import PageLayout from "../components/PageLayout.jsx"
 
-import { createResource } from "solid-js"
+import { createSignal, onCleanup, onMount } from "solid-js"
 import { useSubmission, action } from "@solidjs/router"
 
-import { request } from "../../../lib/mqtt.js"
+import { client, request } from "../../../lib/mqtt.js"
 
 export default function Factory() {
-  const [EEPROM, { refetch }] = createResource(
-    "factory/init",
-    async (topic) => {
-      return request(topic)
-    },
-  )
+  const [eeprom, setEeprom] = createSignal(null)
+  const [loadState, setLoadState] = createSignal("disconnected")
+  const [loadError, setLoadError] = createSignal("")
+
+  async function loadEEPROM() {
+    if (!client.connected) {
+      setLoadState("disconnected")
+      return
+    }
+
+    setLoadState("loading")
+    setLoadError("")
+
+    let timeout
+    try {
+      const data = await Promise.race([
+        request("factory/init"),
+        new Promise((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error("Timed out waiting for factory data.")),
+            10000,
+          )
+        }),
+      ])
+      setEeprom(data)
+      setLoadState("loaded")
+    } catch (error) {
+      console.error("Could not load factory EEPROM", error)
+      setLoadError(error instanceof Error ? error.message : String(error))
+      setLoadState("error")
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
+  function onConnect() {
+    void loadEEPROM()
+  }
+
+  function onDisconnect() {
+    setLoadState("disconnected")
+  }
+
+  onMount(() => {
+    client.on("connect", onConnect)
+    client.on("offline", onDisconnect)
+    client.on("close", onDisconnect)
+
+    if (client.connected) {
+      void loadEEPROM()
+    }
+
+    onCleanup(() => {
+      client.removeListener("connect", onConnect)
+      client.removeListener("offline", onDisconnect)
+      client.removeListener("close", onDisconnect)
+    })
+  })
 
   const updateFactoryAction = action(async (data) => {
     const {
@@ -32,7 +85,7 @@ export default function Factory() {
 
     await request("factory/update", fields)
 
-    refetch()
+    void loadEEPROM()
   })
 
   const submission = useSubmission(updateFactoryAction)
@@ -40,11 +93,22 @@ export default function Factory() {
   let disabled = true
 
   return (
-    <>
-      <header>
-        <h1>PlanktoScope</h1>
-      </header>
-      <main>
+    <PageLayout title="Factory settings">
+      <section class="panel">
+        {loadState() === "loading" && (
+          <p role="status">Loading EEPROM data…</p>
+        )}
+        {loadState() === "disconnected" && (
+          <p role="status">Disconnected from the instrument. Waiting to reconnect.</p>
+        )}
+        {loadState() === "error" && (
+          <p role="alert">Could not load EEPROM data: {loadError()}</p>
+        )}
+        {loadState() !== "loading" && loadState() !== "loaded" && (
+          <button type="button" class="secondary" onClick={loadEEPROM}>
+            Retry
+          </button>
+        )}
         <form action={updateFactoryAction} method="post">
           <fieldset class="grid">
             <legend>
@@ -59,7 +123,7 @@ export default function Factory() {
                 <input
                   name="product_uuid"
                   readonly={disabled}
-                  value={EEPROM()?.product_uuid}
+                  value={eeprom()?.product_uuid}
                 />
               </label>
               <label>
@@ -67,7 +131,7 @@ export default function Factory() {
                 <input
                   name="product_id"
                   readonly={disabled}
-                  value={EEPROM()?.product_id}
+                  value={eeprom()?.product_id}
                 />
               </label>
               <label>
@@ -75,7 +139,7 @@ export default function Factory() {
                 <input
                   name="product_ver"
                   readonly={disabled}
-                  value={EEPROM()?.product_ver}
+                  value={eeprom()?.product_ver}
                 />
               </label>
             </div>
@@ -85,7 +149,7 @@ export default function Factory() {
                 <input
                   name="product"
                   readonly={disabled}
-                  value={EEPROM()?.product}
+                  value={eeprom()?.product}
                 />
               </label>
               {/* <label>
@@ -102,7 +166,7 @@ export default function Factory() {
                 <input
                   name="dt_blob"
                   readonly={disabled}
-                  value={EEPROM()?.dt_blob}
+                  value={eeprom()?.dt_blob}
                 />
               </label>
               <label>
@@ -110,7 +174,7 @@ export default function Factory() {
                 <input
                   name="vendor"
                   readonly={disabled}
-                  value={EEPROM()?.vendor}
+                  value={eeprom()?.vendor}
                 />
               </label>
             </div>
@@ -121,7 +185,7 @@ export default function Factory() {
           <fieldset class="grid">
             <legend>
               <hgroup>
-                <h4>PlanktoScope</h4>
+                <h4>PlanktoSense</h4>
                 <p>Custom EEPROM fields</p>
               </hgroup>
             </legend>
@@ -129,7 +193,7 @@ export default function Factory() {
               serial_number
               <input
                 name="serial_number"
-                value={EEPROM()?.custom_data?.serial_number}
+                value={eeprom()?.custom_data?.serial_number}
               />
             </label>
             <label>
@@ -137,7 +201,7 @@ export default function Factory() {
               <input
                 name="led_operating_time"
                 type="number"
-                value={EEPROM()?.custom_data?.led_operating_time}
+                value={eeprom()?.custom_data?.led_operating_time}
               />
             </label>
           </fieldset>
@@ -147,7 +211,7 @@ export default function Factory() {
               hardware_version
               <input
                 name="hardware_version"
-                value={EEPROM()?.custom_data?.hardware_version}
+                value={eeprom()?.custom_data?.hardware_version}
               />
             </label>
             <label>
@@ -156,20 +220,20 @@ export default function Factory() {
                 name="eeprom_version"
                 type="number"
                 readonly={disabled}
-                value={EEPROM()?.custom_data?.eeprom_version}
+                value={eeprom()?.custom_data?.eeprom_version}
               />
             </label>
           </fieldset>
 
           <button
-            disabled={EEPROM.loading || submission.pending}
+            disabled={loadState() !== "loaded" || submission.pending}
             aria-busy={submission.pending}
             type="submit"
           >
             Save
           </button>
         </form>
-      </main>
-    </>
+      </section>
+    </PageLayout>
   )
 }

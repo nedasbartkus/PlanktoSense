@@ -1,5 +1,6 @@
 import { request, watch } from "../../../../lib/mqtt"
 import "../../index.css"
+import PageLayout from "../../components/PageLayout.jsx"
 
 // import styles from "./styles.module.css"
 
@@ -12,22 +13,27 @@ export default function Network() {
   )
 
   return (
-    <div>
-      <button aria-busy={scanning.loading} onClick={scan}>
-        Rescan
-      </button>
-      <ul>
-        <For each={wifis()} fallback={<div>Loading...</div>}>
-          {(wifi) => (
-            <li>
-              <button onClick={() => request("config/wifis/connect", wifi)}>
-                {wifi.ssid}
-              </button>
-            </li>
-          )}
-        </For>
-      </ul>
-    </div>
+    <PageLayout title="Network">
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>Available Wi-Fi networks</h2>
+          <button aria-busy={scanning.loading} onClick={scan}>
+            Rescan
+          </button>
+        </div>
+        <ul>
+          <For each={wifis()} fallback={<li>Loading networks…</li>}>
+            {(wifi) => (
+              <li>
+                <button onClick={() => request("config/wifis/connect", wifi)}>
+                  {wifi.ssid}
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </section>
+    </PageLayout>
   )
 }
 
