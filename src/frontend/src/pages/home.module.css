@@ -1,0 +1,452 @@
+.home {
+  min-height: 100vh;
+  background: #fff;
+  color: #000;
+  font-family: Inter, Roboto, Arial, sans-serif;
+}
+
+:global(html) {
+  min-width: 320px;
+}
+
+:global(main.home) {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+:global(body) {
+  margin: 0;
+}
+
+:global(#root.container) {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.topBar {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 3px 14px 3px 3px;
+  border-bottom: 1px solid #e0e0e0;
+  background: #fff;
+  font-family: Roboto, Arial, sans-serif;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #000;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.brandLogo {
+  width: 28px;
+  height: 28px;
+}
+
+.timestamp {
+  margin-left: auto;
+  color: #000;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 24px;
+  text-align: center;
+}
+
+.account {
+  position: relative;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  margin-left: 0.25rem;
+}
+
+.account summary {
+  width: 26px;
+  height: 26px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.account summary::-webkit-details-marker {
+  display: none;
+}
+
+.account summary::marker {
+  content: "";
+}
+
+.account summary svg {
+  width: 100%;
+  height: 100%;
+  fill: #000;
+}
+
+.navigation {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  display: grid;
+  min-width: 11rem;
+  padding: 0.35rem;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+
+.navigation a {
+  padding: 0.4rem 0.6rem;
+  color: #222;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.navigation a:hover,
+.navigation a:focus-visible {
+  background: rgba(25, 118, 210, 0.1);
+  color: #0a6eca;
+}
+
+.welcome {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  width: min(100% - 2rem, 48rem);
+  min-height: clamp(5rem, 12vw, 8rem);
+  margin: clamp(1.5rem, 4vw, 3rem) auto;
+}
+
+.welcomeLogo {
+  flex: 0 0 clamp(3.5rem, 9vw, 5.25rem);
+  width: clamp(3.5rem, 9vw, 5.25rem);
+  height: clamp(3.5rem, 9vw, 5.25rem);
+}
+
+.welcome h1 {
+  flex: 1;
+  margin: 0;
+  color: #000;
+  font-size: clamp(1.35rem, 3vw, 2.25rem);
+  font-weight: 300;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.content {
+  width: min(100% - 2rem, 76rem);
+  margin: 0 auto;
+  padding-bottom: 2rem;
+}
+
+.primaryActions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: clamp(0.75rem, 2vw, 1.25rem);
+}
+
+.actionCard {
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 11rem;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.2);
+  color: #000;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+.actionCard:hover,
+.actionCard:focus-visible {
+  border-color: #0a6eca;
+  box-shadow: 0 5px 12px rgba(10, 110, 202, 0.18);
+  color: #000;
+  text-decoration: none;
+  transform: translateY(-2px);
+}
+
+.actionIcon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  place-items: center;
+  margin-bottom: 4px;
+  color: #0a6eca;
+}
+
+.actionIcon svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.actionIcon .iconCutout {
+  fill: #fff;
+  stroke: #0a6eca;
+  stroke-width: 4;
+}
+
+.actionIcon .iconOutline {
+  fill: none;
+  stroke: #0a6eca;
+  stroke-width: 4;
+}
+
+.actionCard h2 {
+  margin: 0 0 0.2rem;
+  color: #000;
+  font-family: Roboto, Arial, sans-serif;
+  font-size: clamp(1rem, 1.8vw, 1.25rem);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.actionCard p {
+  margin: 0;
+  color: #5c5c5c;
+  font-family: Roboto, Arial, sans-serif;
+  font-size: 0.875rem;
+  letter-spacing: 0.15px;
+  line-height: 1.5;
+}
+
+.resources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: clamp(0.75rem, 2vw, 1.25rem);
+  margin-top: clamp(0.75rem, 2vw, 1.25rem);
+}
+
+.resourceCard {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 5rem;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.2);
+  color: #000;
+  font-family: Inter, Arial, sans-serif;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+.resourceCard:hover,
+.resourceCard:focus-visible {
+  border-color: #0a6eca;
+  box-shadow: 0 5px 12px rgba(10, 110, 202, 0.18);
+  color: #000;
+  text-decoration: none;
+  transform: translateY(-1px);
+}
+
+.resourceIcon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  color: #0a6eca;
+}
+
+.resourceIcon svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+
+.resourceIcon svg path:nth-of-type(2) {
+  fill: currentColor;
+}
+
+.resourceIcon .iconCutout {
+  fill: #fff;
+  stroke: #0a6eca;
+}
+
+.resourceText {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.resourceText strong {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.resourceText small {
+  color: #5c5c5c;
+  font-size: 0.75rem;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.externalMark {
+  align-self: flex-start;
+  margin-left: auto;
+  color: #666;
+  font-size: 1rem;
+}
+
+.deviceGrid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(0.65rem, 1.5vw, 1rem);
+  margin-top: clamp(1rem, 3vw, 1.75rem);
+}
+
+.deviceCard {
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 4.5rem;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid rgba(25, 118, 210, 0.1);
+  border-radius: 4px;
+  background: rgba(25, 118, 210, 0.1);
+}
+
+.infoIcon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: #0a6eca;
+  color: #fff;
+  font-size: 0.55rem;
+  font-weight: 700;
+}
+
+.deviceText {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.deviceText h2,
+.deviceText p {
+  overflow: hidden;
+  margin: 0;
+  color: #000;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deviceText h2 {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 21px;
+}
+
+.deviceText p {
+  font-size: 13px;
+  letter-spacing: -0.02em;
+  line-height: 16px;
+}
+
+.progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: rgba(25, 118, 210, 0.1);
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #0a6eca;
+}
+
+@media (max-width: 900px) {
+  .deviceGrid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .deviceCard {
+    grid-column: span 3 !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .topBar {
+    gap: 0.5rem;
+    padding-right: 0.75rem;
+  }
+
+  .timestamp {
+    font-size: clamp(0.55rem, 2.1vw, 0.75rem);
+  }
+
+  .welcome {
+    width: calc(100% - 1.5rem);
+  }
+
+  .content {
+    width: calc(100% - 1.5rem);
+  }
+
+  .deviceGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .deviceCard {
+    grid-column: 1 / -1 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actionCard,
+  .resourceCard {
+    transition: none;
+  }
+}

@@ -1,4 +1,5 @@
 import "../../index.css"
+import PageLayout from "../../components/PageLayout.jsx"
 
 import { makeUrl } from "../../helpers.js"
 import { request, observe } from "../../../../lib/mqtt.js"
@@ -55,10 +56,14 @@ export default function Update() {
   })
 
   return (
-    <div>
-      <h1>Software update</h1>
-      <div>
-        <h2>Status</h2>
+    <PageLayout title="Software update">
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>Status</h2>
+          <span class="status-pill">
+            {status()?.Operation || "Waiting for device"}
+          </span>
+        </div>
         <Show when={status() !== null}>
           <ul>
             <li>{`Operation: ${status().Operation}`}</li>
@@ -91,65 +96,61 @@ export default function Update() {
             </li>
           </ul>
         </Show>
-      </div>
+      </section>
 
-      <hr />
+      <div class="panel-grid">
+        <section class="panel">
+          <h2>Actions</h2>
+          <p>
+            <button
+              onClick={handleInstall}
+              disabled={!bundle_info() || status()?.Operation !== "idle"}
+            >
+              Install
+            </button>
+          </p>
+          <p>
+            <button
+              onClick={handleReboot}
+              disabled={status()?.Progress[1] !== "Installing done."}
+            >
+              Restart
+            </button>
+          </p>
+        </section>
 
-      <div>
-        <h2>Actions</h2>
-        <p>
-          <button
-            onClick={handleInstall}
-            disabled={!bundle_info() || status()?.Operation !== "idle"}
-          >
-            Install
+        <section class="panel">
+          <h2>Online update</h2>
+          <p>
+            Update available:{" "}
+            {update_available() === null
+              ? "unknown"
+              : update_available()
+                ? "yes"
+                : "no"}
+          </p>
+          <button onClick={handlePoll} aria-busy={checking_for_update()}>
+            Check for update
           </button>
-        </p>
-        <p>
-          <button
-            onClick={handleReboot}
-            disabled={status()?.Progress[1] !== "Installing done."}
-          >
-            Restart
-          </button>
-        </p>
+        </section>
+
+        <section class="panel">
+          <h2>Offline update</h2>
+          <input
+            type="file"
+            name="bundle"
+            disabled={status()?.Operation !== "idle"}
+            onChange={handleFileChange}
+            required
+            accept=".raucb"
+          />
+          <div>
+            <p>{`Upload: ${upload_progress()}%`}</p>
+            <progress max="100" value={upload_progress()} />
+          </div>
+        </section>
       </div>
-
-      <hr />
-
-      <div>
-        <h2>Online update</h2>
-        <p>
-          Update available:{" "}
-          {update_available() === null
-            ? "unknown"
-            : update_available()
-              ? "yes"
-              : "no"}
-        </p>
-        <button onClick={handlePoll} aria-busy={checking_for_update()}>
-          Check for update
-        </button>
-      </div>
-
-      <hr />
-
-      <div>
-        <h2>Offline update</h2>
-        <input
-          type="file"
-          name="bundle"
-          disabled={status()?.Operation !== "idle"}
-          onChange={handleFileChange}
-          required
-          accept=".raucb"
-        />
-        <div>
-          <p>{`Upload: ${upload_progress()}%`}</p>
-          <progress max="100" value={upload_progress()} />
-        </div>
-      </div>
-    </div>
+    </PageLayout>
   )
 }
 

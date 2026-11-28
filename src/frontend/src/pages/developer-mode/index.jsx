@@ -2,6 +2,7 @@
 // import { useSubmission, action, redirect } from "@solidjs/router"
 
 import "../../index.css"
+import PageLayout from "../../components/PageLayout.jsx"
 
 export default function DeveloperMode() {
   // const [data] = createResource("setup/read", async (topic) => {
@@ -16,11 +17,8 @@ export default function DeveloperMode() {
 
   // const submission = useSubmission(/*submitAction*/)
   return (
-    <>
-      <header>
-        <h1>Developer Mode</h1>
-      </header>
-      <main>
+    <PageLayout title="Developer mode">
+      <section class="panel">
         <form /*action={submitAction}*/ method="post">
           <fieldset>
             <legend>Configure Git</legend>
@@ -48,7 +46,7 @@ export default function DeveloperMode() {
             Save
           </button>
         </form>
-      </main>
-    </>
+      </section>
+    </PageLayout>
   )
 }

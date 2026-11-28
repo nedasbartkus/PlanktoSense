@@ -1,7 +1,3 @@
-:global(html) {
-  background-color: #f3f3f3;
-}
-
 .gallery {
   display: flex;
   flex-wrap: wrap;

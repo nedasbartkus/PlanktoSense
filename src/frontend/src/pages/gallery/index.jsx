@@ -7,6 +7,7 @@ import { createInfiniteScroll } from "@solid-primitives/pagination"
 import arrayShuffle from "array-shuffle"
 import mediumZoom from "medium-zoom"
 import { getObjects } from "../../../../lib/ecotaxa.js"
+import PageLayout from "../../components/PageLayout.jsx"
 
 import Thumbnail from "./Thumbnail.jsx"
 
@@ -51,12 +52,8 @@ export default function Gallery() {
   zoom.on("closed", () => setZoomed(false))
 
   return (
-    <>
-      <header data-theme="light">
-        <h1>Gallery</h1>
-      </header>
-
-      <main data-theme="light">
+    <PageLayout title="Gallery">
+      <section class="panel">
         <div class={styles.gallery}>
           <For each={pages()}>
             {(object) => (
@@ -67,7 +64,7 @@ export default function Gallery() {
         <Show when={!end()}>
           <h1 class={styles.loading} aria-busy="true" ref={setEl} />
         </Show>
-      </main>
-    </>
+      </section>
+    </PageLayout>
   )
 }
