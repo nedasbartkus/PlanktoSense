@@ -6,5 +6,5 @@ CREATE TABLE image (
     camera_gain REAL NOT NULL,
     camera_exposure_time_us REAL NOT NULL,
     file_type TEXT NOT NULL,
-    FOREIGN KEY (sample_id) REFERENCES sample(sample_id),
+    FOREIGN KEY (sample_id) REFERENCES sample(sample_id)
 );
