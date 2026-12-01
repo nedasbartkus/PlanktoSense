@@ -12,6 +12,6 @@ CREATE TABLE sample (
     pump_flow_rate_ml_min REAL NOT NULL,
     camera_focus_distance INTEGER NOT NULL,
     camera_zoom_level REAL NOT NULL,
-    bubbler_intensity REAL NOT NULL
+    bubbler_intensity REAL NOT NULL,
     FOREGIN KEY (preset_id) REFERENCES settings_preset(preset_id)
 );
