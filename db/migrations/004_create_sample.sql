@@ -13,5 +13,5 @@ CREATE TABLE sample (
     camera_focus_distance INTEGER NOT NULL,
     camera_zoom_level REAL NOT NULL,
     bubbler_intensity REAL NOT NULL,
-    FOREGIN KEY (preset_id) REFERENCES settings_preset(preset_id)
+    FOREIGN KEY (preset_id) REFERENCES settings_preset(preset_id)
 );
