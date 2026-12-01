@@ -1,5 +1,6 @@
 CREATE TABLE settings_preset (
-    preset_name TEXT PRIMARY KEY,
+    preset_id INTEGER PRIMARY KEY,
+    preset_name TEXT NOT NULL,
     is_default INTEGER NOT NULL, -- 0 is FALSE, 1 is TRUE
     pump_flow_rate_ml_min REAL NOT NULL,
     camera_focus_distance INTEGER NOT NULL,
