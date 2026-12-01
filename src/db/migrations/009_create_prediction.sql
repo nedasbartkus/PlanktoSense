@@ -5,5 +5,5 @@ CREATE TABLE prediction (
     prediction_confidence REAL NOT NULL,
     model_name TEXT NOT NULL,
     model_version TEXT NOT NULL,
-    FOREIGN KEY (object_id) REFERENCES object(object_id),
+    FOREIGN KEY (object_id) REFERENCES object(object_id)
 );

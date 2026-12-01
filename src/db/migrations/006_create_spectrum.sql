@@ -10,5 +10,5 @@ CREATE TABLE spectrum (
     intensities BLOB NOT NULL,
     FOREIGN KEY (sample_id) REFERENCES sample(sample_id),
     FOREIGN KEY (calibration_id) REFERENCES calibrations(calibration_id),
-    FOREIGN KEY (sensor_id) REFERENCES sensors(sensor_id),
+    FOREIGN KEY (sensor_id) REFERENCES sensors(sensor_id)
 );
