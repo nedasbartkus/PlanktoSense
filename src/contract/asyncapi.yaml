@@ -1,6 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-# PlanktoSense MQTT contract (AsyncAPI 3.0). Edit by hand; payload schemas live in
-# ./schemas and are validated by tests/contract/test_contract.py.
+# payload schemas are in ./schemas and are validated by tests/contract/test_contract.py
 asyncapi: 3.0.0
 info:
   title: PlanktoSense MQTT API
@@ -894,6 +892,51 @@ channels:
     tags:
     - name: planktosense
     messages: {}
+  sensor_metrics:
+    address: sensor/metrics
+    summary: Commands to the MQTT to Prometheus bridge.
+    tags:
+    - name: planktosense
+    messages:
+      sensor_metrics:
+        $ref: '#/components/messages/sensor_metrics'
+    x-publishers:
+    - frontend / scripts
+    x-subscribers:
+    - metrics
+  status_metrics:
+    address: status/metrics
+    summary: Bridge state.
+    tags:
+    - name: planktosense
+    messages:
+      status_metrics:
+        $ref: '#/components/messages/status_metrics'
+    x-publishers:
+    - metrics
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  health_metrics:
+    address: health/metrics
+    summary: Bridge liveness. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - metrics
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  metrics_health_input:
+    address: health/#
+    summary: Bridge wildcard sub to the retained liveness of all services.
+    tags:
+    - name: planktosense
+    messages: {}
 operations:
   pump_receive_actuator_pump:
     action: receive
@@ -1683,6 +1726,44 @@ operations:
       mqtt:
         qos: 1
         retain: true
+  metrics_receive_sensor_metrics:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_metrics'
+    summary: metrics receives sensor/metrics
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  metrics_send_status_metrics:
+    action: send
+    channel:
+      $ref: '#/channels/status_metrics'
+    summary: metrics sends status/metrics
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  metrics_send_health_metrics:
+    action: send
+    channel:
+      $ref: '#/channels/health_metrics'
+    summary: metrics sends health/metrics
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
   spectrometer_send_data_spectrometer_chunk:
     action: send
     channel:
@@ -2432,6 +2513,26 @@ components:
       - name: idle
         payload:
           status: idle
+    sensor_metrics:
+      name: sensor_metrics
+      title: sensor/metrics command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.metrics.json
+      examples:
+      - name: get-configuration
+        payload:
+          action: get-configuration
+    status_metrics:
+      name: status_metrics
+      title: status/metrics
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.metrics.json
+      examples:
+      - name: running
+        payload:
+          status: running
     data_spectrometer_chunk:
       name: data_spectrometer_chunk
       title: data/spectrometer/chunk
