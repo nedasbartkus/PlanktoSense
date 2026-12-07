@@ -118,6 +118,11 @@ logs *service:
 sub topic="#":
     {{ compose }} exec mosquitto mosquitto_sub -v -t '{{ topic }}'
 
+# Where to reach the monitoring UI after `just mock` / `just up`
+monitoring:
+    @echo "Grafana    http://localhost:3000  (default admin. set GRAFANA_ADMIN_PASSWORD to change)"
+    @echo "Prometheus http://localhost:9090"
+
 # Run all Python tests (shared library, contract, every service in mock mode)
 test:
     uv run --project common pytest common/tests tests/contract
