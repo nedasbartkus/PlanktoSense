@@ -140,6 +140,47 @@ services:
     command: ["python", "-m", "recorder.main"]
     healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "recorder"] }
 
+  # ------------------------------------------------------------------ monitoring
+  # MQTT to Prometheus bridge. Only the bridge needs to know the MQTT topics, Grafana queries Prometheus, so the same setup works with HAL=mock and HAL=real
+  metrics:
+    <<: *python-service
+    command: ["python", "-m", "metrics.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "metrics"] }
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    restart: unless-stopped
+    depends_on:
+      metrics:
+        condition: service_healthy
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    restart: unless-stopped
+    depends_on:
+      prometheus:
+        condition: service_started
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    logging: *logging
+
   # ---------------------------------------------- Node services (upstream, not wired yet)
   # TODO(frontend): frontend technology is not decided. Upstream runs these with systemd
   # (backend/, frontend/, node-red/). Note lib/mqtt.js connects to
@@ -166,3 +207,5 @@ services:
 
 volumes:
   mosquitto-data:
+  prometheus-data:
+  grafana-data:
