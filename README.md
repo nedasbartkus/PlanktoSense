@@ -39,6 +39,7 @@ Full contract: [`contract/asyncapi.yaml`](./src/contract/asyncapi.yaml) and the 
 | oxygen, ph, salinity, pressure, optical, classifier | `sensor/<name>` | `status/<name>`, `data/<name>`, `health/<name>` |
 | spectrometer | `sensor/spectrometer` | `status/…`, `data/spectrometer/chunk`, `data/spectrometer/preview`, `health/…` |
 | recorder | `sensor/recorder`, plus it subscribes to `data/#` and `status/#` | `status/recorder`, `health/recorder` |
+| metrics | `sensor/metrics`, plus it subscribes to `data/#` and `status/#` and `health/#` | `status/metrics`, `health/metrics`, Prometheus exposed on internal port 8000 |
 | backend / frontend (upstream Node, not containerised yet) | `factory/*`, `config/wifis*`, `software-updater*`, `led-operating-time` | — |
 
 ## Running it
@@ -83,6 +84,17 @@ Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `j
 With `HAL=real`, any device whose driver is still a stub publishes `status/<name>: {"status": "error", "detail": "not implemented: ..."}`, or replies with an error, and keeps running. The hardware image (`UV_GROUPS=hardware`) still lists Raspberry Pi libraries; replacing them is part of the Rock 5B TODOs.
 
 Cross-build arm64 images on a laptop with `just build-arm64` (needs docker buildx).
+
+### Monitoring with Grafana
+
+`just mock` / `just up` also starts Prometheus and Grafana:
+
+- Grafana: <http://localhost:3000> (default `admin` / `admin`. Set `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` in `src/.env` to change). The "PlanktoSense — live sensors" dashboard is provisioned automatically.
+- Prometheus: <http://localhost:9090>. `just monitoring` prints both URLs.
+
+The `metrics` container bridges MQTT to Prometheus. Every numeric scalar in a `data/<name>` envelope becomes a `planktosense_value` gauge labelled `service`, `metric` and `unit`. String fields (currently the classifier's `label`) become extra labels. Retained health and status drive `planktosense_service_up` and `planktosense_service_error`. Spectrometer previews are reduced to `planktosense_spectrum_peak_wavelength`, `planktosense_spectrum_peak_counts` and `planktosense_spectrum_total_counts` plus generic array summaries; raw images, raw spectra and classifier's string label are intentionally not metrics.
+
+The bridge only subscribes to MQTT topics, so the same setup uses mock data on a laptop and real sensors on the Rock 5B. On the Rock, `AUTOSTART=0`, so start acquisition before expecting data, and note that stub real HALs publish `status/<name>: {"status": "error"}` until their drivers exist. Measurement samples expire after `METRICS_TTL` seconds (default 300) so stopped sensors do not leave a frozen value. Prometheus keeps history for `PROMETHEUS_RETENTION` (30d). Ports and credentials are overridable through `src/.env`.
 
 ## Adding a new sensor service
 
@@ -143,10 +155,11 @@ Actuators work the same way: subclass `Service` with `command_family = "actuator
 | Path | What |
 |---|---|
 | [`src/compose.yaml`](./src/compose.yaml), [`src/compose.hardware.yaml`](./src/compose.hardware.yaml) | the stack (mock default) and the Rock 5B override |
-| [`src/justfile`](./src/justfile) | `just mock / up / down / logs / sub / test / lint / build-arm64` |
+| [`src/justfile`](./src/justfile) | `just mock / up / down / logs / sub / monitoring / test / lint / build-arm64` |
 | [`src/broker/`](./src/broker) | Mosquitto config, ACL example, and how to enable auth |
 | [`src/contract/`](./src/contract) | the MQTT spec: AsyncAPI 3.0 and JSON Schemas |
 | [`src/docs/`](./src/docs) | [`common.md`](./src/docs/common.md) (base library) and [`services/`](./src/docs/services) (one page per service) |
+| [`src/monitoring/`](./src/monitoring) | Prometheus scrape config and Grafana provisioning (datasource, dashboard) |
 | [`src/docker/`](./src/docker) | the shared Python service image, the segmenter image, the entrypoint |
 | [`provisioning/setup.sh`](./provisioning/setup.sh) | Rock 5B host setup (iptables-legacy, Docker CE) |
 | [`src/common/`](./src/common) | `planktosense_common`: the `Service` / `SensorService` base, HAL selection, validation, healthcheck |
