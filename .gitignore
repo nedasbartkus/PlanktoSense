@@ -15,3 +15,5 @@ __pycache__/
 src/broker/passwd
 src/broker/acl
 .env
+
+ML-training/data
