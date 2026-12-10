@@ -85,9 +85,15 @@ With `HAL=real`, any device whose driver is still a stub publishes `status/<name
 
 Cross-build arm64 images on a laptop with `just build-arm64` (needs docker buildx).
 
-### Device frontend
+### Device frontend, Node-RED and the reverse proxy
 
-`just mock` / `just up` also builds and starts the SolidJS frontend at <http://localhost:3000> (`FRONTEND_PORT` overrides the host port). It serves a static Vite build through nginx, with an SPA fallback for client-side routes. The browser connects to the MQTT WebSocket broker on port 9001. Backend and Node-RED are not wired into the stack yet.
+`just mock` / `just up` also builds and starts:
+
+- the SolidJS frontend at <http://localhost:3000> (`FRONTEND_PORT` overrides the host port). It is a static Vite build served by nginx, with an SPA fallback for client-side routes. The browser connects to the MQTT WebSocket broker on port 9001.
+- Node-RED with the repository's custom nodes at <http://localhost:1880> (`NODE_RED_PORT` overrides host port). Its flows and context are in the `node-red-data` volume, so they survive container recreation. The editor is at `/admin/ps/node-red-v2`. the dashboard/HTTP nodes are under `/ps/node-red-v2/`.
+- an nginx reverse proxy at <http://localhost/> (`PROXY_PORT` overrides host port 80). Upstream frontend hardcodes API calls to port 80, so the proxy routes `/api/` to a backend running on the host (port 4000), `/ps/node-red-v2/` and `/admin/ps/node-red-v2/` to the Node-RED container, and everything else to the frontend. The frontend remains directly reachable on port 3000.
+
+The backend is deliberately not containerised yet, it still assumes a Raspberry Pi (`/home/pi/data`, systemd, I²C/D-Bus, Pi camera). Run it on the host if you need `/api/` endpoints, live sensor data and Grafana work without it because they go straight through MQTT.
 
 ### Monitoring with Grafana
 
@@ -164,13 +170,13 @@ Actuators work the same way: subclass `Service` with `command_family = "actuator
 | [`src/contract/`](./src/contract) | the MQTT spec: AsyncAPI 3.0 and JSON Schemas |
 | [`src/docs/`](./src/docs) | [`common.md`](./src/docs/common.md) (base library) and [`services/`](./src/docs/services) (one page per service) |
 | [`src/monitoring/`](./src/monitoring) | Prometheus scrape config and Grafana provisioning (datasource, dashboard) |
-| [`src/docker/`](./src/docker) | the shared Python service image, the segmenter image, the entrypoint |
+| [`src/docker/`](./src/docker) | the shared Python service image, the segmenter image, the frontend/Node-RED Node image, and the nginx configs |
 | [`provisioning/setup.sh`](./provisioning/setup.sh) | Rock 5B host setup (iptables-legacy, Docker CE) |
 | [`src/common/`](./src/common) | `planktosense_common`: the `Service` / `SensorService` base, HAL selection, validation, healthcheck |
 | [`src/controller/`](./src/controller) | one folder per service: `main.py`, `hal.py`, `tests/` |
 | [`src/tests/contract/`](./src/tests/contract) | contract tests |
 | [`src/segmenter/`](./src/segmenter) | upstream segmenter (unchanged, containerised) |
-| `src/backend/`, `src/frontend/`, `src/node-red/`, `src/lib/` | upstream Node code (`lib/mqtt.js`, `lib/scope.js`); not containerised yet, frontend tech TBD |
+| `src/backend/`, `src/frontend/`, `src/node-red/`, `src/lib/` | upstream Node code (`lib/mqtt.js`, `lib/scope.js`); frontend and Node-RED are containerised, backend stays on the host for now |
 | `src/os/`, the top of `src/justfile`, `src/**/*.service` | upstream Raspberry Pi / systemd setup, marked "TODO Adjust to Rock 5B" |
 | `src/default-configs/` | upstream `hardware.json` / `config.json` defaults (seeds `/data/config/hardware.json`) |
 | `hardware/`, `Spec.kicad_*` | PCB (KiCad) |
