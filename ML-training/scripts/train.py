@@ -9,16 +9,17 @@ def _cpu_nms(boxes, scores, iou_threshold):
 torchvision.ops.nms = _cpu_nms
 torchvision.ops.boxes.nms = _cpu_nms
 
-model = YOLO("models/yolo11n.pt")
+model = YOLO("models/yolo11n-seg.pt")
+
 model.train(
-    data="ML-training/data/plankto-french-split/data.yaml",
+    data="ML-training/data/plankto-french-split-seg/data.yaml",
     imgsz=1280,
     epochs=50,
     batch=4,
     #device=0,
     #flipud=0.5,      # plankton have no "up"
     single_cls=True,
-    project='ML-training/runs',
-    name='practice-v1',
+    project='runs',
+    name='practice-v2',
 )
 model.val(split="val")
