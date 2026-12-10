@@ -1,0 +1,15 @@
+[Unit]
+Description=STEMlab FPGA frame acquisition and MQTT publisher
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/stemlab-fpga/rp
+ExecStart=/opt/stemlab-fpga/rp/.venv/bin/python -m stemlab_fpga.main --config /opt/stemlab-fpga/rp/config.yaml
+Restart=on-failure
+RestartSec=5
+EnvironmentFile=-/etc/stemlab-fpga/environment
+
+[Install]
+WantedBy=multi-user.target

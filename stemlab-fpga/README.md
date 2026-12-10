@@ -32,11 +32,22 @@ cp config.example.yaml config.yaml
 python -m stemlab_fpga.main --config config.yaml
 ```
 
-The program uses `SimulatedSource` by default. Start a local Mosquitto broker
-separately, then use an MQTT client configured for the same broker to subscribe
-to `stemlab-fpga/demo/#`. Frame messages are binary; see
+While still in `rp/`, run the hardware-free tests with:
+
+```sh
+python -m pytest tests
+```
+
+The program uses `SimulatedSource` by default. In separate terminals, start a
+local Mosquitto broker (`mosquitto -p 1883`), run the application, and from the
+`stemlab-fpga/` directory run `python examples/subscriber_example.py`. The
+subscriber decodes frames and logs the peak pixel and sequence. Frame messages
+are binary; see
 [`docs/architecture.md`](docs/architecture.md) for the header and payload
-format. Tests run offline with `pytest`.
+format.
+
+Paho MQTT 1.6.1 is pinned; the publisher and example subscriber select Paho's
+version-1 callback API when running on Paho 2.x.
 
 ## Folder map
 

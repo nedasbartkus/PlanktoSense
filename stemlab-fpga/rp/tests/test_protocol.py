@@ -19,6 +19,7 @@ def test_frame_payload_round_trip_and_header_size():
     assert header.timestamp == 456
     np.testing.assert_array_equal(decoded, pixels)
     assert decoded.dtype == np.uint16
+    assert payload[-8:] == b"\x00\x00\x01\x00\x00\x08\xff\xff"
 
 
 @pytest.mark.parametrize("payload", [b"", b"bad frame"])

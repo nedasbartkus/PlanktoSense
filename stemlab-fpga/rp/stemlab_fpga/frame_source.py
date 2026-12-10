@@ -1,5 +1,6 @@
 """Frame sources for simulated and, once specified, hardware acquisition."""
 
+import math
 import time
 from abc import ABC, abstractmethod
 from typing import Optional
@@ -13,9 +14,9 @@ class FrameSource(ABC):
     """Source of one-dimensional uint16 pixel frames."""
 
     def __init__(self, n_pixels: int = N_PIXELS) -> None:
-        if n_pixels <= 0:
+        if isinstance(n_pixels, bool) or int(n_pixels) != n_pixels or n_pixels <= 0:
             raise ValueError("n_pixels must be positive")
-        self.n_pixels = n_pixels
+        self.n_pixels = int(n_pixels)
 
     @abstractmethod
     def open(self) -> None:
@@ -40,7 +41,7 @@ class SimulatedSource(FrameSource):
         seed: Optional[int] = None,
     ) -> None:
         super().__init__(n_pixels=n_pixels)
-        if line_rate_hz <= 0:
+        if not math.isfinite(line_rate_hz) or line_rate_hz <= 0:
             raise ValueError("line_rate_hz must be positive")
         self.line_rate_hz = float(line_rate_hz)
         self._random = np.random.default_rng(seed)
@@ -84,11 +85,14 @@ class HardwareSource(FrameSource):
     """Placeholder for the FPGA interface, which has not been specified."""
 
     _INTERFACE_TODO = (
-        "TODO(interface): provide the bitstream/overlay loading method; register "
-        "map; DMA buffer address, size and cache/ownership rules; frame-ready "
-        "trigger and detection; pixel count, sample width, byte order and units; "
-        "FPGA dark-subtraction/averaging behavior; test-pattern mode; and "
-        "expected line rate."
+        "TODO(interface): provide the bitstream and overlay loading method, "
+        "filenames and lifecycle; register map including addresses, widths, "
+        "access semantics and reset behavior; DMA buffer address, size, layout, "
+        "ownership and cache rules; how software triggers acquisition and "
+        "detects frame-ready; pixel count, sample width, byte order and physical "
+        "units; FPGA dark subtraction or averaging behavior; test/debug pattern "
+        "and expected output; and expected line rate and whether it is fixed or "
+        "configurable."
     )
 
     def open(self) -> None:

@@ -9,6 +9,8 @@ def _validate_frame(frame: np.ndarray, name: str = "frame") -> np.ndarray:
     array = np.asarray(frame)
     if array.ndim != 1:
         raise ValueError("{} must be one-dimensional".format(name))
+    if array.size == 0:
+        raise ValueError("{} must not be empty".format(name))
     if not np.issubdtype(array.dtype, np.integer):
         raise TypeError("{} must contain integer pixel values".format(name))
     if np.any(array < 0) or np.any(array > np.iinfo(np.uint16).max):
