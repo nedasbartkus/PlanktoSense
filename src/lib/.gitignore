@@ -1,0 +1,2 @@
+# Lockfiles are committed so container builds are reproducible (src/.gitignore ignores them globally).
+!package-lock.json
