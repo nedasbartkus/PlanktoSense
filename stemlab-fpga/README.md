@@ -39,9 +39,9 @@ python -m pytest tests
 ```
 
 The program uses `SimulatedSource` by default. In separate terminals, start a
-local Mosquitto broker (`mosquitto -p 1883`), run the application, and from the
-`stemlab-fpga/` directory run `python examples/subscriber_example.py`. The
-subscriber decodes frames and logs the peak pixel and sequence. Frame messages
+local Mosquitto broker (`mosquitto -p 1883`), run the application, and from
+`stemlab-fpga/rock/` run `python subscriber_example.py`. The subscriber decodes
+frames and logs the peak pixel and sequence. Frame messages
 are binary; see
 [`docs/architecture.md`](docs/architecture.md) for the header and payload
 format.
@@ -54,7 +54,8 @@ version-1 callback API when running on Paho 2.x.
 - `docs/` — architecture, FPGA/electronics interface checklist and deployment.
 - `rp/` — Python application, tests, configuration example and deployment
   references for the Red Pitaya.
-- `examples/` — example MQTT frame subscriber for any Python-capable host.
+- `rock/` — Mosquitto configuration example and frame subscriber for the Rock
+  5B or any Python-capable broker host.
 
 No FPGA bitstreams or build artifacts belong here. The systemd unit is a
 reference only and is not installed automatically.

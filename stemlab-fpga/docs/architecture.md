@@ -29,6 +29,10 @@ topic. On connect it publishes retained `{"online": true, ...}`. Broker
 credentials and addresses are supplied locally through configuration or
 environment variables, never committed.
 
+The `rock/` folder provides a minimal Mosquitto configuration and a standalone
+Python subscriber. The Mosquitto example disables anonymous access and points
+at a local password file; it contains no credentials.
+
 ## Binary frame payload
 
 All multibyte header values and pixel samples are little-endian. The fixed
