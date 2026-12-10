@@ -2,7 +2,7 @@ task: segment
 mode: train
 model: yolo11n-seg.pt
 data: data/PhySegD/data.yaml
-epochs: 100
+epochs: 20
 time: null
 patience: 30
 batch: 8
@@ -13,7 +13,7 @@ cache: false
 device: ""
 workers: 8
 project: null
-name: train-2
+name: train
 exist_ok: false
 pretrained: true
 cls_remap: true
@@ -113,4 +113,4 @@ auto_augment: randaugment
 erasing: 0.4
 cfg: null
 tracker: ultralytics-tracker.yaml
-save_dir: /home/drop/Documents/projects/PlanktoSense/runs/segment/train-2
+save_dir: /home/drop/Documents/projects/PlanktoSense/runs/segment/train
