@@ -30,3 +30,30 @@ FROM nginx:1.27-alpine AS frontend
 COPY docker/frontend.nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=frontend-build /app/frontend/dist/ /usr/share/nginx/html/
 EXPOSE 80
+
+# Node-RED runs from the repository's userDir so the custom nodes in node-red/nodes are loaded.
+# It needs lib/ as well (the custom nodes import ../../lib/*.js), including lib's native modules.
+FROM node:24-bookworm-slim AS node-red
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git build-essential python3 ca-certificates \
+ && npm install -g node-red@5.0.7 \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/PlanktoScope
+COPY lib/package.json lib/package-lock.json lib/
+RUN cd lib && npm ci --omit=dev --no-audit --no-fund
+COPY lib/ lib/
+
+COPY node-red/package.json node-red/package-lock.json node-red/
+RUN cd node-red && npm ci --omit=dev --force --no-audit --no-fund
+COPY node-red/ node-red/
+
+# Bootstrap the global context from the committed template; flows and runtime context live on a volume.
+RUN mkdir -p /node-red-data/.context/global \
+ && cp node-red/global.json /node-red-data/.context/global/global.json
+
+ENV NODE_RED_FLOW_FILE=/node-red-data/flows.json \
+    NODE_RED_CONTEXT_DIR=/node-red-data/.context
+WORKDIR /opt/PlanktoScope/node-red
+EXPOSE 1880
+CMD ["node-red", "--settings", "settings.cjs"]
