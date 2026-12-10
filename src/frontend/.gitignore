@@ -1,3 +1,6 @@
 dist
 .vite
 src/pages/preview/reader.js
+
+# Keep the lockfile so container builds can use `npm ci`.
+!package-lock.json
