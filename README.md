@@ -85,6 +85,10 @@ With `HAL=real`, any device whose driver is still a stub publishes `status/<name
 
 Cross-build arm64 images on a laptop with `just build-arm64` (needs docker buildx).
 
+### Device frontend
+
+`just mock` / `just up` also builds and starts the SolidJS frontend at <http://localhost:3000> (`FRONTEND_PORT` overrides the host port). It serves a static Vite build through nginx, with an SPA fallback for client-side routes. The browser connects to the MQTT WebSocket broker on port 9001. Backend and Node-RED are not wired into the stack yet.
+
 ### Monitoring with Grafana
 
 `just mock` / `just up` also starts Prometheus and Grafana:
