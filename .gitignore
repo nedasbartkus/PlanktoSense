@@ -17,3 +17,5 @@ src/broker/acl
 .env
 
 ML-training/data
+ML-training/runs
+ML-training/field-images
