@@ -27,7 +27,7 @@ in that local file or with `STEMLAB_FPGA_BROKER_HOST`:
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-test.txt
 cp config.example.yaml config.yaml
 python -m stemlab_fpga.main --config config.yaml
 ```
