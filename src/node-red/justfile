@@ -15,6 +15,16 @@ setup:
 setup-dev:
     npm install --include=dev
 
+# Host install without Pi scripts (uses the committed lockfiles).
+setup-host:
+    cd ../lib && npm ci --ignore-scripts --no-audit --no-fund
+    npm ci --ignore-scripts --no-audit --no-fund
+    mkdir -p context/global
+    cp -n global.json context/global/global.json
+
+dev-host:
+    npx node-red --settings settings.cjs
+
 dev:
     -sudo systemctl stop nodered
     node --watch-path /opt/PlanktoScope/node-red/nodes/ /usr/local/bin/node-red --settings /opt/PlanktoScope/node-red/settings.cjs
