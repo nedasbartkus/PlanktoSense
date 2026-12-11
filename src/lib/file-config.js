@@ -1,8 +1,15 @@
 import { rm, writeFile, mkdir } from "fs/promises"
 import { readFile, access, constants, copyFile } from "fs/promises"
+import os from "node:os"
+import path from "node:path"
 
 // Upstream Pi defaults; override for Rock 5B or a dev host.
-const CONFIG_DIR = process.env.PLANKTOSCOPE_CONFIG_DIR || "/home/pi/PlanktoScope"
+const MOCK = process.env.PLANKTOSCOPE_MOCK === "1"
+const CONFIG_DIR =
+  process.env.PLANKTOSCOPE_CONFIG_DIR ||
+  (MOCK
+    ? path.join(os.tmpdir(), "planktosense-config")
+    : "/home/pi/PlanktoScope")
 const DEFAULTS_DIR =
   process.env.PLANKTOSCOPE_DEFAULT_CONFIGS_DIR ||
   "/opt/PlanktoScope/default-configs"

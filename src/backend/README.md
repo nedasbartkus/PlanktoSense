@@ -17,6 +17,29 @@ Start service for development:
 just dev
 ```
 
+### Host / mock profile
+
+The backend normally runs on the Pi host with `/home/pi/...` defaults. On Rock 5B or a dev machine, override the paths and let the reverse proxy keep targeting host port 4000:
+
+```sh
+cd src/backend
+just dev-mock
+```
+
+`PLANKTOSCOPE_MOCK=1` skips the D-Bus, NetworkManager, EEPROM/I²C and RAUC startup work, and serves `/api/capture` (a tiny generated JPEG), `/api/reset`, `/api/update/upload` and static `/api/files/` without hardware. Unset it on Rock 5B to use the real HALs; note that the Pi-specific GPIO/EEPROM helper scripts (`dtoverlay`, `eepflash.sh`, `gpiochip0`) still need adapting if you use the setup/factory nodes.
+
+Environment variables (all optional; defaults are the upstream Pi paths):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PLANKTOSCOPE_DATA_PATH` | `/home/pi/data` (OS temp dir in mock) | data root for captures and `/api/files/` |
+| `PLANKTOSCOPE_CONFIG_DIR` | `/home/pi/PlanktoScope` (OS temp dir in mock) | `hardware.json`, `config.json`, `calibration.json` |
+| `PLANKTOSCOPE_DEFAULT_CONFIGS_DIR` | `/opt/PlanktoScope/default-configs` | seed configs for factory reset |
+| `PLANKTOSCOPE_UPLOAD_TMP` | `/data/tmp` (OS temp dir in mock) | multer upload directory |
+| `PLANKTOSCOPE_API_PORT` | `80` | port in returned capture URLs (reverse proxy) |
+| `PLANKTOSCOPE_BACKEND_PORT` | `4000` | listen port (must match the proxy) |
+| `MQTT_HOST` | `localhost` | broker host for `lib/mqtt.js` |
+
 Run the code auto-formatter on the project:
 
 ```sh
