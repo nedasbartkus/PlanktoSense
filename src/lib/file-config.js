@@ -1,12 +1,15 @@
 import { rm, writeFile, mkdir } from "fs/promises"
 import { readFile, access, constants, copyFile } from "fs/promises"
 
-// TODO Adjust to Rock 5B
-const HARDWARE_PATH = "/home/pi/PlanktoScope/hardware.json"
-const SOFTWARE_PATH = "/home/pi/PlanktoScope/config.json"
-const CALIBRATION_PATH = "/home/pi/PlanktoScope/calibration.json"
-const CALIBRATION_DEFAULTS_PATH =
-  "/opt/PlanktoScope/default-configs/calibration.json"
+// Upstream Pi defaults; override for Rock 5B or a dev host.
+const CONFIG_DIR = process.env.PLANKTOSCOPE_CONFIG_DIR || "/home/pi/PlanktoScope"
+const DEFAULTS_DIR =
+  process.env.PLANKTOSCOPE_DEFAULT_CONFIGS_DIR ||
+  "/opt/PlanktoScope/default-configs"
+const HARDWARE_PATH = `${CONFIG_DIR}/hardware.json`
+const SOFTWARE_PATH = `${CONFIG_DIR}/config.json`
+const CALIBRATION_PATH = `${CONFIG_DIR}/calibration.json`
+const CALIBRATION_DEFAULTS_PATH = `${DEFAULTS_DIR}/calibration.json`
 
 async function hasConfig(path) {
   try {
@@ -18,15 +21,15 @@ async function hasConfig(path) {
 }
 
 export async function initConfigFiles(hardware_version) {
-  await mkdir("/home/pi/PlanktoScope", { recursive: true })
+  await mkdir(CONFIG_DIR, { recursive: true })
 
   await Promise.all([
     copyFile(
-      `/opt/PlanktoScope/default-configs/${hardware_version}.config.json`,
+      `${DEFAULTS_DIR}/${hardware_version}.config.json`,
       SOFTWARE_PATH,
     ),
     copyFile(
-      `/opt/PlanktoScope/default-configs/${hardware_version}.hardware.json`,
+      `${DEFAULTS_DIR}/${hardware_version}.hardware.json`,
       HARDWARE_PATH,
     ),
     // Create calibration.json from defaults if it doesn't exist yet.
@@ -39,7 +42,7 @@ export async function initConfigFiles(hardware_version) {
 }
 
 async function updateConfig(path, values) {
-  await mkdir("/home/pi/PlanktoScope", { recursive: true })
+  await mkdir(CONFIG_DIR, { recursive: true })
 
   const config = (await readConfig(path)) || {}
 
@@ -65,7 +68,7 @@ export async function removeConfig() {
   await Promise.all([
     rm(HARDWARE_PATH, { force: true }),
     rm(SOFTWARE_PATH, { force: true }),
-    rm(CALIBRATION_PATH, { forrce: true }),
+    rm(CALIBRATION_PATH, { force: true }),
   ])
 }
 

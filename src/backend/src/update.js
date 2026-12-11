@@ -1,4 +1,7 @@
 import multer from "multer"
+import { mkdir } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
 import { readProperty } from "../../lib/dbus-helpers.js"
 import { reboot } from "../../lib/hardware.js"
 
@@ -12,10 +15,23 @@ import {
 } from "../../lib/software.js"
 import { procedure, publish } from "../../lib/mqtt.js"
 
-const uploads = multer({
-  dest: "/data/tmp",
-})
+const MOCK = process.env.PLANKTOSCOPE_MOCK === "1"
+const UPLOAD_DIR =
+  process.env.PLANKTOSCOPE_UPLOAD_TMP ||
+  (MOCK ? path.join(os.tmpdir(), "planktosense-uploads") : "/data/tmp")
+await mkdir(UPLOAD_DIR, { recursive: true })
+
+const uploads = multer({ dest: UPLOAD_DIR })
 app.post("/api/update/upload", uploads.single("bundle"), async (req, res) => {
+  if (MOCK) {
+    return res.status(200).json({
+      version: process.env.PLANKTOSCOPE_MOCK_VERSION || "dev",
+      build: "dev",
+      compatible: "dev",
+      uri: req.file?.path,
+    })
+  }
+
   const info = await getBundleInfo(req.file.path)
   res.status(200)
   res.json(info)
@@ -45,28 +61,30 @@ async function publishStatus() {
   })
 }
 
-await procedure("software-updater", async (data) => {
-  if (data.action == "poll") {
-    await poll()
-    return
-  }
+if (!MOCK) {
+  await procedure("software-updater", async (data) => {
+    if (data.action == "poll") {
+      await poll()
+      return
+    }
 
-  if (data.action == "install") {
-    await triggerInstall(data.uri)
-    return
-  }
+    if (data.action == "install") {
+      await triggerInstall(data.uri)
+      return
+    }
 
-  if (data.action == "info") {
-    return getBundleInfo(data.uri)
-  }
+    if (data.action == "info") {
+      return getBundleInfo(data.uri)
+    }
 
-  if (data.action == "reboot") {
-    setTimeout(() => {
-      reboot().catch(console.error)
-    }, 1000)
-    return
-  }
-})
+    if (data.action == "reboot") {
+      setTimeout(() => {
+        reboot().catch(console.error)
+      }, 1000)
+      return
+    }
+  })
+}
 
 async function poll() {
   const bundle_info = await checkForUpdate()
@@ -80,16 +98,18 @@ async function poll() {
   )
 }
 
-;(async () => {
-  const installer = await getInstaller()
-  if (!installer) return console.log("Installer not available")
+if (!MOCK) {
+  ;(async () => {
+    const installer = await getInstaller()
+    if (!installer) return console.log("Installer not available")
 
-  await publishStatus()
+    await publishStatus()
 
-  props.forEach((prop) => {
-    watchProperty(installer, prop).subscribe(() => publishStatus())
-  })
-})()
+    props.forEach((prop) => {
+      watchProperty(installer, prop).subscribe(() => publishStatus())
+    })
+  })()
+}
 
 if (import.meta.main) {
   console.log(await getStatus())
