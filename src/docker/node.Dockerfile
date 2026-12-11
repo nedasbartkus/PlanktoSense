@@ -1,5 +1,5 @@
-# Node services (frontend, backend, node-red).
-# compose.yaml selects a stage with `target: <name>`.
+# Node services. compose.yaml only uses the `frontend` stage; the `node-red` stage
+# is kept as an optional container recipe (host Node-RED is the default).
 #
 # Node and nginx are published for linux/amd64 and arm64, so the same file
 # builds on laptops and on the Rock 5B.
@@ -33,8 +33,8 @@ COPY docker/frontend.nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=frontend-build /app/frontend/dist/ /usr/share/nginx/html/
 EXPOSE 80
 
-# Node-RED runs from the repository's userDir so the custom nodes in node-red/nodes are loaded.
-# It needs lib/ as well (the custom nodes import ../../lib/*.js), including lib's native modules.
+# Optional only: upstream Node-RED depends on host systemd/D-Bus/I2C, so compose.yaml
+# uses the host service instead. Kept for experiments with non-hardware flows.
 FROM node:24-bookworm-slim AS node-red
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git build-essential python3 ca-certificates \
