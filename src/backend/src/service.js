@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import path from "node:path"
+import os from "node:os"
 import { mkdir, writeFile } from "node:fs/promises"
 
 import express from "express"
@@ -12,7 +13,9 @@ import app from "./app.js"
 
 // TODO: Adjust to Rock 5B.
 const MOCK = process.env.PLANKTOSCOPE_MOCK === "1"
-const DATA_PATH = process.env.PLANKTOSCOPE_DATA_PATH || "/home/pi/data"
+const DATA_PATH =
+  process.env.PLANKTOSCOPE_DATA_PATH ||
+  (MOCK ? path.join(os.tmpdir(), "planktosense-data") : "/home/pi/data")
 const API_PORT = process.env.PLANKTOSCOPE_API_PORT || "80"
 const BACKEND_PORT = process.env.PLANKTOSCOPE_BACKEND_PORT || 4000
 
