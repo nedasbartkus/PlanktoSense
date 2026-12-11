@@ -90,8 +90,9 @@ Cross-build arm64 images on a laptop with `just build-arm64` (needs docker build
 `just mock` / `just up` also builds and starts:
 
 - the SolidJS frontend at <http://localhost:3000> (`FRONTEND_PORT` overrides the host port). It is a static Vite build served by nginx, with an SPA fallback for client-side routes. The browser connects to the MQTT WebSocket broker on port 9001.
-- Node-RED with the repository's custom nodes at <http://localhost:1880> (`NODE_RED_PORT` overrides host port). Its flows and context are in the `node-red-data` volume, so they survive container recreation. The editor is at `/admin/ps/node-red-v2`. the dashboard/HTTP nodes are under `/ps/node-red-v2/`.
-- an nginx reverse proxy at <http://localhost/> (`PROXY_PORT` overrides host port 80). Upstream frontend hardcodes API calls to port 80, so the proxy routes `/api/` to a backend running on the host (port 4000), `/ps/node-red-v2/` and `/admin/ps/node-red-v2/` to the Node-RED container, and everything else to the frontend. The frontend remains directly reachable on port 3000.
+
+- Node-RED with the repository's custom nodes at <http://localhost:1880> (`NODE_RED_PORT` overrides the host port). Its flows and context live in the `node-red-data` volume, so they survive container recreation. The editor is at `/admin/ps/node-red-v2`; the dashboard/HTTP nodes are under `/ps/node-red-v2/`. Compose sets `MQTT_HOST=mosquitto`, so `lib/mqtt.js` connects to the broker service instead of the container's own `localhost`.
+- an nginx reverse proxy at <http://localhost/> (`PROXY_PORT` overrides host port 80). The upstream frontend hardcodes API calls to port 80, so the proxy routes `/api/` to a **backend running on the host** (port 4000), `/ps/node-red-v2/` and `/admin/ps/node-red-v2/` to the Node-RED container, and everything else to the frontend. The frontend remains directly reachable on port 3000.
 
 The backend is deliberately not containerised yet, it still assumes a Raspberry Pi (`/home/pi/data`, systemd, I²C/D-Bus, Pi camera). Run it on the host if you need `/api/` endpoints, live sensor data and Grafana work without it because they go straight through MQTT.
 

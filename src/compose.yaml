@@ -207,6 +207,8 @@ services:
       # settings.cjs reads both; flows and context are kept on a named volume.
       NODE_RED_FLOW_FILE: /node-red-data/flows.json
       NODE_RED_CONTEXT_DIR: /node-red-data/.context
+      # Custom Node-RED nodes import lib/mqtt.js, which defaults to localhost.
+      MQTT_HOST: mosquitto
       TZ: UTC
     ports:
       - "${NODE_RED_PORT:-1880}:1880" # direct access to the editor/dashboard
