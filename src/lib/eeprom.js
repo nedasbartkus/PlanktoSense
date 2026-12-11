@@ -1,9 +1,10 @@
 // TODO Adjust to Rock 5B
 import child_process from "node:child_process"
-
-import i2c from "i2c-bus"
+import { createRequire } from "node:module"
 
 import { read as readEEPROM, write as writeEEPROM } from "./eeptools.js"
+
+const require = createRequire(import.meta.url)
 
 const type = "24c32"
 const address = "50"
@@ -20,6 +21,7 @@ export function isSupported() {
       "i2c_gpio_scl=1",
       "bus=9",
     ])
+    const i2c = require("i2c-bus")
     const i2c1 = i2c.openSync(9)
     supported = i2c1.scanSync().includes("80")
   } catch {
