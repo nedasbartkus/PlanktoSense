@@ -19,5 +19,5 @@ src/broker/acl
 # Segmentation
 ML-training/data
 ML-training/old-runs
-ML-training/models
+ML-training/base-models
 runs/
