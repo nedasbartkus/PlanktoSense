@@ -10,11 +10,17 @@ SSH access and `rsync` are required on the development machine. Set the board
 address and account in the local shell; neither is hard-coded:
 
 ```sh
-export RP_HOST=redpitaya.local
+export RP_HOST=10.42.0.104
 export RP_USER=root
 sh rp/deploy/deploy.sh          # dry-run (default)
 sh rp/deploy/deploy.sh --apply  # copy to /opt/stemlab-fpga/rp
 ```
+
+`10.42.0.104` is the Red Pitaya address reserved for its MAC address on this
+setup. `RP_HOST` is only the deployment target. At runtime, set
+`STEMLAB_FPGA_BROKER_HOST` to the Rock 5B's IPv4 address on the direct Ethernet
+link instead; find that address on the Rock with `ip -4 addr show dev
+enP4p65s0`. Do not use the Red Pitaya's `10.42.0.104` as its own broker host.
 
 The helper excludes local `config.yaml`, `.env` and virtual environments.
 Create the board's `config.yaml` locally on the board, or configure the
