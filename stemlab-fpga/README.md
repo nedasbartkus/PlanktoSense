@@ -59,3 +59,250 @@ version-1 callback API when running on Paho 2.x.
 
 No FPGA bitstreams or build artifacts belong here. The systemd unit is a
 reference only and is not installed automatically.
+
+## Board setup from scratch (Rock 5B + Red Pitaya)
+
+This rebuilds the simulated-frame MQTT smoke test. It does not set up real FPGA
+acquisition. The Quick start above needs internet for `pip`, which the Red
+Pitaya does not have on the direct cable, so use these steps on the board.
+
+Status on 2026-12-13: the simulated MQTT test passed. The Rock received a
+16-byte status message and a 4112-byte frame from the Red Pitaya.
+
+### Reference values
+
+| Item | Value |
+| --- | --- |
+| Rock Ethernet interface | `enP4p65s0` |
+| Rock Ethernet IP (MQTT broker host) | `10.42.0.1` |
+| Rock Wi-Fi IP (may change) | `192.168.137.98` |
+| Red Pitaya IP | `10.42.0.104` |
+| Red Pitaya MAC | `00:26:32:f0:f5:dd` |
+| Red Pitaya mDNS name (from a laptop) | `rp-f0f5dd.local` |
+
+### 1. Flash the Red Pitaya SD card
+
+Download the OS image for the STEMlab 125-14 (original generation, V1.1) from
+the [Red Pitaya documentation](https://redpitaya.readthedocs.io), write it to
+the SD card, insert it and power on. Connect the board's Ethernet port directly
+to the Rock.
+
+### 2. Rock Ethernet and DHCP
+
+Skip this if the Rock has not been wiped. Wi-Fi is configured with netplan and
+stays unchanged. NetworkManager (`nmcli`) is not used.
+
+```sh
+# Rock
+systemctl is-active systemd-networkd   # must print: active
+
+cat > /etc/systemd/network/05-redpitaya.network <<'EOF'
+[Match]
+Name=enP4p65s0
+
+[Network]
+Address=10.42.0.1/24
+DHCPServer=yes
+LinkLocalAddressing=yes
+
+[DHCPServer]
+EmitDNS=no
+EmitRouter=no
+
+[DHCPServerStaticLease]
+MACAddress=00:26:32:f0:f5:dd
+Address=10.42.0.104
+
+[Link]
+RequiredForOnline=no
+EOF
+
+chmod 644 /etc/systemd/network/05-redpitaya.network
+networkctl reload
+networkctl reconfigure enP4p65s0
+```
+
+Replug the cable, wait about 30 seconds, then check:
+
+```sh
+# Rock
+networkctl status enP4p65s0   # shows 10.42.0.1 and the offered lease
+ssh root@10.42.0.104
+```
+
+After reflashing, SSH may report a changed host key. Remove the old one with
+`ssh-keygen -R 10.42.0.104`. The stock Red Pitaya login is usually `root` /
+`root`; change the password.
+
+### 3. Copy the application
+
+Run from the repository root on the development machine:
+
+```sh
+ssh -J root@192.168.137.98 root@10.42.0.104 'mkdir -p /opt/stemlab-fpga'
+scp -r -o ProxyJump=root@192.168.137.98 stemlab-fpga/rp root@10.42.0.104:/opt/stemlab-fpga/
+```
+
+Do not copy a local `.venv` along with it.
+
+### 4. Get Paho MQTT onto the Red Pitaya
+
+Build the pinned version as a wheel on the Rock. The `--add-host` entry works
+around slow connections to `pypi.org` (see Troubleshooting).
+
+```sh
+# Rock
+docker run --rm --network host --add-host pypi.org:151.101.128.223 \
+  -v /tmp/wheels:/w ghcr.io/astral-sh/uv:python3.13-bookworm-slim \
+  pip wheel --no-deps -w /w paho-mqtt==1.6.1
+
+scp /tmp/wheels/paho_mqtt-1.6.1-*.whl root@10.42.0.104:/root/
+```
+
+```sh
+# Red Pitaya
+cd /opt/stemlab-fpga/rp
+python3 -m venv --system-site-packages .venv
+. .venv/bin/activate
+pip install --no-index /root/paho_mqtt-1.6.1-*.whl
+```
+
+If the app reports another missing module, check `requirements.txt` and copy
+that package over too. Compiled packages such as NumPy must match the board's
+Python version and ARM architecture (`python3 --version; uname -m`).
+
+### 5. Subscribe on the Rock
+
+The existing Mosquitto broker runs in Docker Compose on port 1883. It currently
+allows anonymous access, which is for development only. Run this from the
+Compose project folder (check the service name with `docker compose ps`):
+
+```sh
+# Rock
+docker compose exec mosquitto mosquitto_sub -t 'stemlab-fpga/demo/#' -F '%I %t %l bytes'
+```
+
+### 6. Run the simulated publisher
+
+```sh
+# Red Pitaya
+timeout 5 bash -c '</dev/tcp/10.42.0.1/1883' && echo "MQTT port OK" || echo FAILED
+
+cd /opt/stemlab-fpga/rp
+. .venv/bin/activate
+export STEMLAB_FPGA_BROKER_HOST=10.42.0.1
+export STEMLAB_FPGA_SOURCE=simulated
+export STEMLAB_FPGA_PUBLISH_RATE_HZ=1
+python -m stemlab_fpga.main
+```
+
+Expected result:
+
+- `stemlab-fpga/demo/status` reports online (retained).
+- `stemlab-fpga/demo/frame` receives 4112 bytes about once per second
+  (16-byte header plus 2048 `uint16` pixels).
+
+Stop with Ctrl+C. To check the header, this should print `5350454301`
+(`SPEC`, version 1) while the publisher runs:
+
+```sh
+# Rock
+docker compose exec mosquitto mosquitto_sub -t stemlab-fpga/demo/frame -C 1 -F '%x' | head -c 10; echo
+```
+
+The Rock's spectrometer service does not consume `stemlab-fpga/demo/...`. The
+planned production path is FPGA → Red Pitaya Linux → Ethernet receiver on the
+Rock → chunk files and preview → `data/spectrometer/...`. The receiver is not
+implemented yet.
+
+### Optional: sync code with git
+
+This replaces the `scp` copy in step 3. The Red Pitaya needs no internet or
+GitHub credentials: the laptop pushes to it and pulls from it over SSH, through
+the Rock.
+
+Your **checkout** is the folder on your laptop where you cloned the PlanktoSense
+repository. To find it, open a terminal inside the project and run
+`git rev-parse --show-toplevel`. Run the laptop commands below from there.
+
+Create the repository on the board (check space with `df -h /` and that git is
+installed with `git --version`):
+
+```sh
+# Red Pitaya
+git init /opt/PlanktoSense
+git -C /opt/PlanktoSense config receive.denyCurrentBranch updateInstead
+```
+
+Add this to `~/.ssh/config` on the laptop:
+
+```
+Host stemlab
+    HostName 10.42.0.104
+    User root
+    ProxyJump root@192.168.137.98
+```
+
+Push the branch, then switch to it on the board once:
+
+```sh
+# laptop
+git remote add stemlab stemlab:/opt/PlanktoSense
+git push stemlab stemlab-fpga-setup
+```
+
+```sh
+# Red Pitaya
+git -C /opt/PlanktoSense switch stemlab-fpga-setup
+
+# when changes are made on the Red Pitaya
+cd /opt/PlanktoSense
+git status
+git add stemlab-fpga/
+git commit -m "Describe your change"
+```
+
+Later pushes update the files on the board, provided it has no uncommitted
+changes. To bring back work done on the board, commit it there, then run this on
+the laptop:
+
+```sh
+# laptop
+git pull stemlab stemlab-fpga-setup
+```
+
+With this layout the app is in `/opt/PlanktoSense/stemlab-fpga/rp`. Use that
+path in steps 4 and 6, and create the `.venv` there.
+
+### Optional: edit files with VS Code
+
+The board's 512 MB RAM is below what VS Code Remote - SSH requires. Mount its
+files on the Rock instead, connect VS Code to the Rock and open
+`/mnt/redpitaya`. Run the code in an SSH session on the Red Pitaya.
+
+```sh
+# Rock
+apt install sshfs
+mkdir -p /mnt/redpitaya
+sshfs root@10.42.0.104:/opt/stemlab-fpga /mnt/redpitaya
+```
+
+### Troubleshooting
+
+**No SSH to the Red Pitaya.** `ip -br addr` on the Rock shows the Rock's own
+addresses, not the board's. Check the offered lease with
+`networkctl status enP4p65s0`, then replug the cable.
+
+**`No module named 'paho'`.** Activate `.venv` and repeat step 4.
+
+**Docker build on the Rock times out fetching from `pypi.org`.** uv's default
+connect timeout is 10 s; connections of 15 to 20 s were observed. Add
+`--add-host pypi.org:151.101.128.223` to `docker build`. The IP can change.
+Alternatively, with uv 0.10.0 or newer, add this before `uv sync` in the
+Dockerfile:
+
+```dockerfile
+ENV UV_HTTP_CONNECT_TIMEOUT=60 \
+    UV_HTTP_TIMEOUT=120 \
+    UV_HTTP_RETRIES=8
+```

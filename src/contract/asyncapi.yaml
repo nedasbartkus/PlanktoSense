@@ -779,8 +779,8 @@ channels:
     - compose healthcheck
   sensor_spectrometer:
     address: sensor/spectrometer
-    summary: 'Commands to spectrometer. PLACEHOLDER: hardware undecided (Hamamatsu S11639 via FPGA + FT232H
-      USB, or a Gaudi Labs kit).'
+    summary: Commands to spectrometer. Planned hardware is a Red Pitaya STEMlab 125-14 Gen 2; its FPGA
+      sends acquisition data over Ethernet to the Rock 5B spectrometer service.
     tags:
     - name: planktosense
     messages:
