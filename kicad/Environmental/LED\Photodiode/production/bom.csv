@@ -1,0 +1,5 @@
+﻿Designator,Footprint,Quantity,Value,LCSC Part #
+D1,S5973,1,S5973,
+D2,TO-46-2,1,LED,
+J1,PinHeader_1x03_P2.54mm_Horizontal,1,Conn_01x03_Pin,
+J2,PinHeader_1x02_P2.54mm_Horizontal,1,Conn_01x02_Pin,

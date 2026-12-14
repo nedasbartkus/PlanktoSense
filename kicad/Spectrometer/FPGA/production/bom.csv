@@ -1,0 +1,11 @@
+﻿Designator,Footprint,Quantity,Value,LCSC Part #
+"C1, C3",0805,2,1u,
+C2,0805,1,100n,
+IC1,SOIC127P600X175-8N,1,P82B715DR,
+IC2,SOTFL50P160X60-8N,1,LP5814DRLR,
+J1,TerminalBlock_MetzConnect_Type011_RT05502HBLC_1x02_P5.00mm_Horizontal,1,5V Terminal,
+J2,TerminalBlock_MetzConnect_Type011_RT05502HBLC_1x02_P5.00mm_Horizontal,1,12V Terminal,
+J3,54997861,1,D3793-5202-AR,
+"J4, J6, J7, J9",PinHeader_1x13_P2.54mm_Vertical,4,Conn_01x13_Pin,
+"J5, J8",PinSocket_2x13_P2.54mm_Vertical,2,Stem Lab 125 14 E2,
+"LED1, LED2, LED3, LED4",TerminalBlock_MetzConnect_Type011_RT05502HBLC_1x02_P5.00mm_Horizontal,4,Terminal,
