@@ -1,0 +1,73 @@
+[
+  {
+    "id": "ps-minimal-tab",
+    "type": "tab",
+    "label": "PlanktoSense minimal dashboard",
+    "disabled": false,
+    "info": "Placeholder flows so the backend's dashboard redirects resolve before real device flows are imported.",
+    "env": []
+  },
+  {
+    "id": "ps-setup-http",
+    "type": "http in",
+    "z": "ps-minimal-tab",
+    "name": "Setup page",
+    "url": "/dashboard/setup",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 180,
+    "y": 100,
+    "wires": [["ps-setup-template"]]
+  },
+  {
+    "id": "ps-setup-template",
+    "type": "template",
+    "z": "ps-minimal-tab",
+    "name": "Placeholder setup page",
+    "field": "payload",
+    "fieldType": "msg",
+    "format": "html",
+    "syntax": "plain",
+    "template": "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>PlanktoSense setup</title></head>\n<body>\n<h1>PlanktoSense setup</h1>\n<p>This is a placeholder flow. Import the real device <code>flows.json</code> in the Node-RED editor at <a href=\"/admin/ps/node-red-v2\">/admin/ps/node-red-v2</a> to get the full setup wizard.</p>\n<p><a href=\"/ps/node-red-v2/ui\">Open the dashboard</a></p>\n</body>\n</html>\n",
+    "output": "str",
+    "x": 400,
+    "y": 100,
+    "wires": [["ps-setup-response"]]
+  },
+  {
+    "id": "ps-setup-response",
+    "type": "http response",
+    "z": "ps-minimal-tab",
+    "name": "Setup page response",
+    "statusCode": "200",
+    "headers": { "Content-Type": "text/html" },
+    "x": 620,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "ps-dashboard-http",
+    "type": "http in",
+    "z": "ps-minimal-tab",
+    "name": "Dashboard redirect",
+    "url": "/dashboard",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 180,
+    "y": 220,
+    "wires": [["ps-dashboard-response"]]
+  },
+  {
+    "id": "ps-dashboard-response",
+    "type": "http response",
+    "z": "ps-minimal-tab",
+    "name": "Dashboard redirect response",
+    "statusCode": "302",
+    "headers": { "Location": "/ps/node-red-v2/ui" },
+    "x": 400,
+    "y": 220,
+    "wires": []
+  }
+]
