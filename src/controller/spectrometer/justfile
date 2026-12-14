@@ -1,3 +1,10 @@
 # PlanktoSense services run in Docker (see ../../compose.yaml); this is for local dev.
+# Simulator (default) or, with SPECTROMETER_SOURCE=redpitaya, a (fake) Red Pitaya on localhost.
 dev:
-    cd .. && MQTT_HOST=${MQTT_HOST:-localhost} HAL=${HAL:-mock} AUTOSTART=1 uv run --no-default-groups python -m spectrometer.main
+    cd .. && MQTT_HOST=${MQTT_HOST:-localhost} HAL=${HAL:-mock} AUTOSTART=1 \
+        SPECTRA_DIR=${SPECTRA_DIR:-/tmp/planktosense-spectra} REDPITAYA_HOST=${REDPITAYA_HOST:-localhost} \
+        uv run --no-default-groups python -m spectrometer.main
+
+# Fake Red Pitaya server: `just fake -- --faults drop=0.01`
+fake *args:
+    cd .. && uv run --no-default-groups python -m spectrometer.fake_redpitaya --host 127.0.0.1 {{ args }}

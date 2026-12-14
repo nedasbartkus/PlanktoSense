@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.spectrometer.chlorophyll.json",
+  "title": "data/spectrometer/chlorophyll",
+  "description": "Chlorophyll-a estimate of one measurement and one method. 'chlorophyll' is in ug/L only when a calibration is loaded; otherwise it is the relative value (RFU or AU) and flags contain UNCALIBRATED. 'chlorophyll' is absent when it cannot be computed (ok is then false). Extra numeric diagnostics (e.g. absorbance_660, sigma) may be present.",
+  "allOf": [
+    {
+      "$ref": "_defs.json#/$defs/dataEnvelope"
+    }
+  ],
+  "properties": {
+    "values": {
+      "type": "object",
+      "required": [
+        "ok",
+        "flags",
+        "method",
+        "measurement_id",
+        "relative_unit",
+        "calibration_version",
+        "wavelength_cal_version",
+        "placeholder_coefficients"
+      ],
+      "properties": {
+        "chlorophyll": {
+          "type": "number"
+        },
+        "relative_value": {
+          "type": "number"
+        },
+        "relative_unit": {
+          "enum": [
+            "RFU",
+            "AU"
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "SATURATED",
+              "LOW_SNR",
+              "NEGATIVE",
+              "NO_DARK",
+              "NO_REFERENCE",
+              "STALE_REFERENCE",
+              "UNCALIBRATED",
+              "PEAK_SHIFTED",
+              "ABOVE_CALIBRATION_RANGE",
+              "BELOW_CALIBRATION_RANGE",
+              "FRAMES_DROPPED",
+              "PLACEHOLDER_COEFFICIENTS"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "method": {
+          "enum": [
+            "fluorescence",
+            "absorbance"
+          ]
+        },
+        "measurement_id": {
+          "type": "string"
+        },
+        "calibration_version": {
+          "type": "string",
+          "description": "Chlorophyll calibration version, empty when uncalibrated."
+        },
+        "wavelength_cal_version": {
+          "type": "string"
+        },
+        "placeholder_coefficients": {
+          "type": "boolean",
+          "description": "True while the absorbance coefficients are the unvalidated defaults."
+        },
+        "snr": {
+          "type": "number"
+        },
+        "peak_nm": {
+          "type": "number"
+        }
+      }
+    },
+    "unit": {
+      "type": "object",
+      "required": [
+        "chlorophyll"
+      ],
+      "properties": {
+        "chlorophyll": {
+          "enum": [
+            "RFU",
+            "AU",
+            "ug/L"
+          ]
+        }
+      }
+    }
+  }
+}

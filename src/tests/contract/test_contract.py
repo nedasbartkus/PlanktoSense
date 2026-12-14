@@ -109,6 +109,52 @@ def test_invalid_payloads_are_rejected():
     )  # missing direction/volume/flowrate
     assert CONTRACT.errors("data/spectrometer/chunk", {"path": "/tmp/x"})
     assert CONTRACT.errors("health/pump", "maybe")
+    # spectrometer: unknown keys / actions, calibrate needs kind + path, flags are an enum
+    assert CONTRACT.errors(
+        "sensor/spectrometer", {"action": "measure", "integration": 5}
+    )
+    assert CONTRACT.errors("sensor/spectrometer", {"action": "calibrate"})
+    assert not CONTRACT.errors(
+        "sensor/spectrometer",
+        {"action": "calibrate", "kind": "chlorophyll", "path": "/x.json"},
+    )
+    envelope = {
+        "t": "2026-11-26T12:00:00.000Z",
+        "unit": {"chlorophyll": "RFU"},
+        "seq": 0,
+    }
+    chl = {
+        "ok": True,
+        "flags": ["UNCALIBRATED"],
+        "method": "fluorescence",
+        "measurement_id": "m",
+        "relative_unit": "RFU",
+        "calibration_version": "",
+        "wavelength_cal_version": "v",
+        "placeholder_coefficients": False,
+    }
+    assert not CONTRACT.errors(
+        "data/spectrometer/chlorophyll", {**envelope, "values": chl}
+    )
+    bad_flag = {**chl, "flags": ["MAYBE_FINE"]}
+    assert CONTRACT.errors(
+        "data/spectrometer/chlorophyll", {**envelope, "values": bad_flag}
+    )
+    assert CONTRACT.errors(
+        "data/spectrometer/chlorophyll",
+        {**envelope, "unit": {"chlorophyll": "mg/m3"}, "values": chl},
+    )
+    assert CONTRACT.errors(
+        "data/spectrometer/stats", {**envelope, "values": {"link": "up"}}
+    )
+    assert CONTRACT.errors(
+        "data/spectrometer/spectrum", {**envelope, "values": {"phase": "x"}}
+    )
+    # string arrays (and empty arrays) are valid measurement values
+    no_flags = {**chl, "flags": [], "notes": ["a", "b"]}
+    assert not CONTRACT.errors(
+        "data/spectrometer/chlorophyll", {**envelope, "values": no_flags}
+    )
 
 
 # ------------------------------------------------------------ topic coverage

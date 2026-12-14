@@ -6,7 +6,7 @@
 # builds on laptops and on the Rock 5B (RK3588, arm64). Cross-build on a laptop with:
 #   docker buildx build --platform linux/arm64,linux/amd64 -f docker/python.Dockerfile .
 #
-# Build context: src/ (needs contract/, common/, controller/, default-configs/).
+# Build context: src/ (needs contract/, common/, analysis/, controller/, default-configs/).
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
 # UV_GROUPS="" -> mock image (no Pi/hardware libraries). compose.hardware.yaml sets "hardware".
@@ -34,6 +34,7 @@ WORKDIR /app/controller
 
 # Dependencies first (cached layer), then the code.
 COPY common/ /app/common/
+COPY analysis/ /app/analysis/
 COPY controller/pyproject.toml controller/uv.lock /app/controller/
 RUN uv sync --frozen --no-install-project --no-default-groups \
       $(for g in $UV_GROUPS; do printf -- '--group %s ' "$g"; done)
