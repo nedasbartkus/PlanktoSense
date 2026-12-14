@@ -34,6 +34,7 @@ Full contract: [`contract/asyncapi.yaml`](./src/contract/asyncapi.yaml) and the 
 | focus | `actuator/focus` (upstream) | `status/focus`, `health/focus` |
 | light | `light` (upstream), `actuator/light` | `status/light`, `led-operating-time`, `health/light` |
 | bubbler | `actuator/bubbler` (upstream) | `status/bubbler`, `health/bubbler` |
+| sample_pump | `actuator/sample_pump` | `status/sample_pump`, `health/sample_pump` |
 | imager | `imager/image`, `imager/image/update_config` (upstream) | `status/imager`, `actuator/pump`, `health/imager` |
 | segmenter | `segmenter/segment` (upstream) | `status/segmenter`, `status/segmenter/object_id`, `status/segmenter/metric` |
 | oxygen, ph, salinity, pressure, optical, classifier | `sensor/<name>` | `status/<name>`, `data/<name>`, `health/<name>` |
@@ -77,10 +78,17 @@ Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `j
    - It switches iptables to legacy *before* installing Docker, then installs Docker from Docker's apt repo with the compose and buildx plugins.
    - **Log out and back in afterwards** so the docker group membership applies.
 2. Point the data at the NVMe: `echo PLANKTOSENSE_DATA=/mnt/nvme/planktosense >> src/.env`.
-3. Uncomment the `devices:` you need in [`compose.hardware.yaml`](./src/compose.hardware.yaml). They're placeholders for UART (TMC2209), USB serial (PyroScience), FT232H, the camera and the NPU. No `privileged`.
+3. Configure the Rock-specific mappings in `src/.env` before using `compose.hardware.yaml`:
+   - Set `PUMP_TMC2209_ADDRESS` and `FOCUS_TMC2209_ADDRESS` to the verified address (`1` or `2`) for the motor actually connected to each connector. The board's U1/J8 is address 1 and U2/J9 is address 2, but the schematic does not identify their mechanical roles.
+   - UART is `/dev/ttyS2` at 115200 baud on header pins 8/10. Disable the Rock 5B serial console on UART2 and verify the single-wire TX/RX resistor connection before enabling the motors.
+   - Verify each TMC2209 module's motor-current limit, enable state, and microstep configuration against the connected motor before issuing motion commands.
+   - The schematic routes CAT4109 blue/green/red to physical header pins 16/18/22, DRV8231A IN1/IN2 to pins 13/15, and DFR0523 PWM to pin 11. Enable the required PWM overlays, then set the PWM chip/channel variables in `compose.hardware.yaml`'s environment from the target board. These physical pins do not identify GPIO line or PWM channel numbers. Set `ROCK5_GPIOCHIP`, `BUBBLER_IN1_GPIO_LINE`, and `BUBBLER_IN2_GPIO_LINE` from `gpioinfo`.
+   - `LIGHT_PWM_FREQUENCY_HZ` is required because the schematic does not specify it. Bubbler PWM is configured at 25 kHz and the DFR0523 servo signal at 50 Hz.
 4. Run `just up`, which is `docker compose -f compose.yaml -f compose.hardware.yaml up -d --build`.
 
-With `HAL=real`, any device whose driver is still a stub publishes `status/<name>: {"status": "error", "detail": "not implemented: ..."}`, or replies with an error, and keeps running. The hardware image (`UV_GROUPS=hardware`) still lists Raspberry Pi libraries; replacing them is part of the Rock 5B TODOs.
+The motor controllers use the existing independent MQTT services; the TMC2209 UART is shared using a lock file under `/data`. TMC2209 moves are open-loop and time-based. In particular, focus has no STEP/DIR feedback or home/limit switches in the schematic, so timed travel is not a substitute for homing or mechanical safety stops. Python shutdown sends stop commands, but cannot guarantee a stop after a power loss or forced kill; use appropriate hardware safeguards. The sample pump is a separate `sample_pump` service and accepts signed `speed` from -1 to 1 (zero sends the 1500 µs stop pulse).
+
+Verify that CAT4109 VDD and PWM logic thresholds are compatible: if VDD is 5 V, 3.3 V Rock GPIO may not meet the stated input high threshold without level shifting. Verify the DFR0523 has its separate 5–6 V supply rated for 2.5 A peaks. No camera strobe is implemented: use the existing stop-flow capture sequence and let flow settle before capture. The real GPIO/PWM HALs fail clearly at startup if their required board mappings are missing. The upstream Raspberry Pi camera implementation remains unsupported on the Rock 5B and is not included in the Rock hardware dependency group.
 
 Cross-build arm64 images on a laptop with `just build-arm64` (needs docker buildx).
 

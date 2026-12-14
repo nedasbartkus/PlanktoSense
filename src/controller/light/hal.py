@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright PlanktoScope project contributors; PlanktoSense contributors.
-"""Light (LED) hardware abstraction.
-
-HAL=real wraps the upstream drivers (LM36011 on HAT v1.2, MCP4725 DAC on HAT v3.3),
-both I2C. HAL=mock keeps the state in memory.
-"""
+"""Three-channel LED hardware abstraction for mock and CAT4109 PWM implementations."""
 
 from abc import ABC, abstractmethod
+from math import isfinite
+
+from linux_hardware import PWMOutput, pwm_from_environment, required_float
 
 
 class LightHAL(ABC):
@@ -25,6 +24,12 @@ class LightHAL(ABC):
     def get_value(self) -> float: ...
 
     @abstractmethod
+    def set_rgb(self, red: float, green: float, blue: float) -> None: ...
+
+    @abstractmethod
+    def get_rgb(self) -> tuple[float, float, float]: ...
+
+    @abstractmethod
     def is_off(self) -> bool: ...
 
     def save(self) -> None:
@@ -37,6 +42,7 @@ class MockLight(LightHAL):
     def __init__(self) -> None:
         self._on = False
         self._value = 0.0
+        self._rgb = (0.0, 0.0, 0.0)
 
     def on(self) -> None:
         self._on = True
@@ -46,53 +52,73 @@ class MockLight(LightHAL):
 
     def set_value(self, value: float) -> None:
         self._value = value
+        self._rgb = (value, value, value)
 
     def get_value(self) -> float:
         return self._value if self._on else 0.0
+
+    def set_rgb(self, red: float, green: float, blue: float) -> None:
+        self._rgb = (red, green, blue)
+        self._value = max(self._rgb)
+
+    def get_rgb(self) -> tuple[float, float, float]:
+        return self._rgb if self._on else (0.0, 0.0, 0.0)
 
     def is_off(self) -> bool:
         return not self._on
 
 
 class RealLight(LightHAL):
-    """Upstream LED drivers, selected by hardware.json hat_version.
+    """Three CAT4109 PWM channels using Linux PWM exposed by the Rock 5B device tree."""
 
-    TODO(light): the PlanktoSense board is not the PlanktoScope HAT. Check which LED driver
-    is used on the Rock 5B, its I2C bus number (/dev/i2c-*) and address; LM36011.py still
-    reads /home/pi/PlanktoScope/hardware.json directly.
-    """
-
-    def __init__(self, hat_version: float) -> None:
-        if hat_version == 1.2:
-            from . import LM36011 as led
-
-            led.init()
-        elif hat_version == 3.3:
-            import MCP4725 as led
-
-            led.init(address=0x62)
-        else:
-            raise Exception("Unknown hat_version", hat_version)
-        self.led = led
+    def __init__(self) -> None:
+        frequency = required_float("LIGHT_PWM_FREQUENCY_HZ")
+        if not isfinite(frequency) or frequency <= 0:
+            raise ValueError("LIGHT_PWM_FREQUENCY_HZ must be a positive finite number")
+        self.channels: dict[str, PWMOutput] = {}
+        try:
+            for color in ("RED", "GREEN", "BLUE"):
+                self.channels[color] = pwm_from_environment(f"LED_{color}", frequency)
+        except Exception:
+            self.close()
+            raise
+        self._on = False
+        self._rgb = (0.0, 0.0, 0.0)
 
     def on(self) -> None:
-        self.led.on()
+        self._on = True
+        self._apply()
 
     def off(self) -> None:
-        self.led.off()
+        self._on = False
+        self._apply()
 
     def set_value(self, value: float) -> None:
-        self.led.set_value(value)
+        self.set_rgb(value, value, value)
 
     def get_value(self) -> float:
-        return float(self.led.get_value())
+        return max(self.get_rgb())
+
+    def set_rgb(self, red: float, green: float, blue: float) -> None:
+        values = (red, green, blue)
+        if any(not isfinite(value) or not 0 <= value <= 1 for value in values):
+            raise ValueError("RGB channels must be finite values between 0 and 1")
+        self._rgb = values
+        self._apply()
+
+    def get_rgb(self) -> tuple[float, float, float]:
+        if not self._on:
+            return (0.0, 0.0, 0.0)
+        return self._rgb
+
+    def _apply(self) -> None:
+        values = dict(zip(("RED", "GREEN", "BLUE"), self._rgb, strict=True))
+        for color, channel in self.channels.items():
+            channel.set_duty(values[color] if self._on else 0.0)
 
     def is_off(self) -> bool:
-        return bool(self.led.is_off())
-
-    def save(self) -> None:
-        if hasattr(self.led, "save"):
-            self.led.save()
+        return not self._on
 
     def close(self) -> None:
-        self.led.deinit()
+        for channel in self.channels.values():
+            channel.close()

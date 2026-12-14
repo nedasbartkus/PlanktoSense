@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright PlanktoScope project contributors; PlanktoSense contributors.
-"""Pump hardware abstraction.
-
-HAL=mock -> MockPump (simulated timing), HAL=real -> RealPump (TMC2209 over UART, TODO).
-Tmc5160Pump is the upstream PlanktoScope driver (TMC5160 over SPI), kept for reference.
-"""
+"""Pump HAL with mock timing and open-loop TMC2209 UART implementations."""
 
 import time
 from abc import ABC, abstractmethod
+from math import isfinite
+
+from motor.tmc2209 import TMC2209, velocity_value
 
 """Step forward"""
 FORWARD = 1
@@ -20,6 +19,10 @@ class PumpHAL(ABC):
 
     def configure(self, steps_per_ml: float, max_speed: float) -> None:
         """Called at startup and on set-configuration with the hardware.json calibration."""
+        if not isfinite(steps_per_ml) or steps_per_ml <= 0:
+            raise ValueError("steps_per_ml must be a positive finite number")
+        if not isfinite(max_speed) or max_speed <= 0:
+            raise ValueError("max_speed must be a positive finite number")
         self.steps_per_ml = steps_per_ml
         self.max_speed = max_speed
 
@@ -48,6 +51,10 @@ class MockPump(PumpHAL):
         self._until = 0.0
 
     def move(self, direction: str, volume: float, flowrate: float) -> float:
+        if direction not in ("FORWARD", "BACKWARD"):
+            raise ValueError("direction must be FORWARD or BACKWARD")
+        if not isfinite(volume) or not isfinite(flowrate) or volume <= 0 or flowrate <= 0:
+            raise ValueError("volume and flowrate must be positive finite numbers")
         duration = volume / flowrate * 60
         self._until = time.monotonic() + duration
         return duration
@@ -63,39 +70,49 @@ class MockPump(PumpHAL):
 
 
 class RealPump(PumpHAL):
-    """2x TMC2209 stepper drivers over UART on the Rock 5B.
-
-    TODO(pump): implement with pyserial (TMC2209 single-wire UART, e.g. /dev/ttyS*).
-    - choose microstepping and convert mL -> steps with self.steps_per_ml
-    - start the move, report the expected duration
-    - at_goal: poll the driver or use the INDEX/DIAG pin instead of busy-polling
-    TODO(pump): DFRobot DFR0523 peristaltic pump is on the order list. If it is used, it
-    belongs behind this same PumpHAL (same actuator/pump topic), not in a second service.
-    """
+    """Open-loop, timed TMC2209 velocity control over the shared UART bus."""
 
     def __init__(self) -> None:
-        # TODO(pump): open the UART here (lazy import of serial so mock mode needs no pyserial).
-        pass
+        self.driver = TMC2209.from_environment("PUMP")
+        self.driver.probe()
+        self._until = 0.0
 
     def move(self, direction: str, volume: float, flowrate: float) -> float:
-        raise NotImplementedError("RealPump.move (TMC2209 UART driver)")
+        if direction not in ("FORWARD", "BACKWARD"):
+            raise ValueError("direction must be FORWARD or BACKWARD")
+        if not isfinite(volume) or not isfinite(flowrate) or volume <= 0 or flowrate <= 0:
+            raise ValueError("volume and flowrate must be positive finite numbers")
+        if flowrate > self.max_speed:
+            flowrate = self.max_speed
+        duration = volume / flowrate * 60
+        steps_per_second = flowrate * self.steps_per_ml / 60
+        velocity = velocity_value(steps_per_second, self.driver.clock_hz)
+        if velocity == 0:
+            raise ValueError("requested flowrate is below the TMC2209's minimum velocity")
+        if direction == "BACKWARD":
+            velocity = -velocity
+        self.driver.set_velocity(velocity)
+        self._until = time.monotonic() + duration
+        return duration
 
     def at_goal(self) -> bool:
-        raise NotImplementedError("RealPump.at_goal (TMC2209 UART driver)")
+        if self._until and time.monotonic() >= self._until:
+            self.stop()
+        return self._until == 0.0
 
     def release(self) -> None:
-        raise NotImplementedError("RealPump.release (TMC2209 UART driver)")
+        self.stop()
 
     def stop(self) -> None:
-        raise NotImplementedError("RealPump.stop (TMC2209 UART driver)")
+        self.driver.stop()
+        self._until = 0.0
+
+    def close(self) -> None:
+        self.driver.close()
 
 
 class Tmc5160Pump(PumpHAL):
-    """Upstream PlanktoScope pump driver: TMC5160 over SPI (Raspberry Pi HAT).
-
-    Moved here unchanged from upstream pump/main.py. Not selectable with HAL=...; kept as
-    reference for the TMC2209 driver. TODO(pump): delete once RealPump works.
-    """
+    """Unselected upstream TMC5160/SPI implementation, retained as a calibration reference."""
 
     # TMC5160 velocity conversion factor
     # The TMC5160 uses internal velocity units: actual_velocity = VMAX * (fCLK / 2^24)

@@ -37,6 +37,21 @@ just dev
 
 `value` is a float >= `0` <= `1` that will adjust the led intensity. The default is `1`.
 
+To set the RGB channels separately:
+
+**payload:**
+```json
+{
+  "action": "set-rgb",
+  "red": 1,
+  "green": 0.5,
+  "blue": 0
+}
+```
+
+Each channel is between `0` and `1`. The scalar `on` action remains supported and applies the same
+brightness to all channels. Strobing is not supported by the Linux PWM service.
+
 ### Turn the led off:
 
 **topic** `light`

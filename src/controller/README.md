@@ -12,6 +12,7 @@ Each feature of the hardware is controlled by a separate process. Processes comm
 * [imager](./imager)
 * [light](./light)
 * [pump](./pump)
+* [sample_pump](./sample_pump)
 
 ## Usage
 

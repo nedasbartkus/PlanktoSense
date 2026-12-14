@@ -7,6 +7,8 @@ import pytest
 from planktosense_common.testing import attach_fake_client, contract_violations
 
 import helpers
+import time
+from motor.tmc2209 import TMC2209
 from pump.hal import MockPump, RealPump
 from pump.main import PumpService
 
@@ -70,9 +72,46 @@ async def test_errors_are_replied(service):
     assert "error" in reply
 
 
-async def test_real_hal_is_a_stub(service):
-    service.hal = RealPump()
-    reply = await service.dispatch(
-        "actuator/pump", {"action": "move", "direction": "FORWARD", "volume": 1, "flowrate": 1}
+def test_real_hal_requires_explicit_driver_address(monkeypatch):
+    monkeypatch.delenv("PUMP_TMC2209_ADDRESS", raising=False)
+    with pytest.raises(RuntimeError, match="PUMP_TMC2209_ADDRESS"):
+        RealPump()
+
+
+def test_real_pump_uses_timed_signed_velocity(monkeypatch):
+    class FakeDriver:
+        clock_hz = 12_000_000
+
+        def __init__(self):
+            self.velocities = []
+            self.stops = 0
+
+        def probe(self):
+            pass
+
+        def set_velocity(self, velocity):
+            self.velocities.append(velocity)
+
+        def stop(self):
+            self.stops += 1
+
+        def close(self):
+            pass
+
+    driver = FakeDriver()
+    monkeypatch.setattr(
+        TMC2209,
+        "from_environment",
+        staticmethod(lambda device: driver),
     )
-    assert "not implemented" in reply["error"]["message"]
+    now = [1.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+
+    pump = RealPump()
+    pump.configure(100, 20)
+    assert pump.move("BACKWARD", 1, 10) == 6
+    assert driver.velocities[0] < 0
+    assert not pump.at_goal()
+    now[0] = 7
+    assert pump.at_goal()
+    assert driver.stops == 1

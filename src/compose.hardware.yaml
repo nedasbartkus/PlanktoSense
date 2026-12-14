@@ -1,12 +1,6 @@
 # Rock 5B override: real hardware drivers.
-#   docker compose -f compose.yaml -f compose.hardware.yaml up -d --build     (or `just up`)
-#
-# Every `devices:` entry is a TODO placeholder until the wiring is known. Uncomment and adjust
-# per service. Pass single device nodes; do NOT use `privileged: true`.
-# Find device nodes on the Rock with: ls -l /dev/ttyS* /dev/ttyUSB* /dev/i2c-* /dev/video* /dev/dri
-#
-# Real HALs that are still stubs raise NotImplementedError: the service publishes
-# status/<name> {"status": "error", ...} or replies with an error, and keeps running.
+# Set GPIO/PWM chip/channel values from the enabled Rock 5B device tree before using this file.
+# Do not enable privileged mode or mount all of /dev.
 
 x-real: &real
   HAL: real
@@ -15,33 +9,70 @@ x-real: &real
   MQTT_HOST: mosquitto
   TZ: UTC
 
+x-pwm-sysfs: &pwm-sysfs /sys/class/pwm:/sys/class/pwm:rw
+
 services:
   pump:
     build:
       args:
-        UV_GROUPS: hardware # TODO(rock5b): Pi-only libraries in this group, see pyproject.toml
-    environment: *real
-    # devices:
-    #   - /dev/ttyS7:/dev/ttyS7 # TODO(pump): TMC2209 UART (pump stepper)
+        UV_GROUPS: hardware
+    environment:
+      <<: *real
+      TMC2209_PORT: /dev/ttyS2
+      TMC2209_BAUDRATE: "115200"
+      TMC2209_LOCK_FILE: /data/.tmc2209-uart.lock
+      PUMP_TMC2209_ADDRESS: ${PUMP_TMC2209_ADDRESS:?Set PUMP_TMC2209_ADDRESS to 1 or 2}
+    devices:
+      - /dev/ttyS2:/dev/ttyS2
 
   focus:
-    environment: *real
-    # devices:
-    #   - /dev/ttyS7:/dev/ttyS7 # TODO(focus): TMC2209 UART (shared bus with pump? address pins)
+    environment:
+      <<: *real
+      TMC2209_PORT: /dev/ttyS2
+      TMC2209_BAUDRATE: "115200"
+      TMC2209_LOCK_FILE: /data/.tmc2209-uart.lock
+      FOCUS_TMC2209_ADDRESS: ${FOCUS_TMC2209_ADDRESS:?Set FOCUS_TMC2209_ADDRESS to the other driver address}
+    devices:
+      - /dev/ttyS2:/dev/ttyS2
 
   light:
-    environment: *real
-    # devices:
-    #   - /dev/i2c-7:/dev/i2c-7 # TODO(light): LED driver on I2C
+    environment:
+      <<: *real
+      LIGHT_PWM_FREQUENCY_HZ: ${LIGHT_PWM_FREQUENCY_HZ:?Set a CAT4109 PWM frequency}
+      LED_RED_PWM_CHIP: ${LED_RED_PWM_CHIP:?Set the red LED PWM chip}
+      LED_RED_PWM_CHANNEL: ${LED_RED_PWM_CHANNEL:?Set the red LED PWM channel}
+      LED_GREEN_PWM_CHIP: ${LED_GREEN_PWM_CHIP:?Set the green LED PWM chip}
+      LED_GREEN_PWM_CHANNEL: ${LED_GREEN_PWM_CHANNEL:?Set the green LED PWM channel}
+      LED_BLUE_PWM_CHIP: ${LED_BLUE_PWM_CHIP:?Set the blue LED PWM chip}
+      LED_BLUE_PWM_CHANNEL: ${LED_BLUE_PWM_CHANNEL:?Set the blue LED PWM channel}
+    volumes:
+      - *pwm-sysfs
 
   bubbler:
-    environment: *real
-    # devices:
-    #   - /dev/i2c-7:/dev/i2c-7 # TODO(bubbler): MCP4725 DAC on I2C
+    environment:
+      <<: *real
+      BUBBLER_PWM_CHIP: ${BUBBLER_PWM_CHIP:?Set the bubbler PWM chip}
+      BUBBLER_PWM_CHANNEL: ${BUBBLER_PWM_CHANNEL:?Set the bubbler PWM channel}
+      BUBBLER_IN1_GPIOCHIP: ${ROCK5_GPIOCHIP:?Set ROCK5_GPIOCHIP after checking gpioinfo}
+      BUBBLER_IN1_GPIO_LINE: ${BUBBLER_IN1_GPIO_LINE:?Set the bubbler IN1 GPIO line}
+      BUBBLER_IN2_GPIOCHIP: ${ROCK5_GPIOCHIP:?Set ROCK5_GPIOCHIP after checking gpioinfo}
+      BUBBLER_IN2_GPIO_LINE: ${BUBBLER_IN2_GPIO_LINE:?Set the bubbler IN2 GPIO line}
+    volumes:
+      - *pwm-sysfs
+    devices:
+      - ${ROCK5_GPIOCHIP:?Set ROCK5_GPIOCHIP after checking gpioinfo}:${ROCK5_GPIOCHIP:?Set ROCK5_GPIOCHIP after checking gpioinfo}
+
+  sample_pump:
+    environment:
+      <<: *real
+      SAMPLE_PUMP_PWM_CHIP: ${SAMPLE_PUMP_PWM_CHIP:?Set the sample-pump PWM chip}
+      SAMPLE_PUMP_PWM_CHANNEL: ${SAMPLE_PUMP_PWM_CHANNEL:?Set the sample-pump PWM channel}
+    volumes:
+      - *pwm-sysfs
 
   imager:
     environment: *real
-    # devices:                  # TODO(imager): IMX477 on the RK3588 camera pipeline (MIPI CSI)
+    # devices: # IMX477 on the RK3588 camera pipeline; verify with media-ctl/v4l2-ctl.
     #   - /dev/video0:/dev/video0
     #   - /dev/media0:/dev/media0
     #   - /dev/v4l-subdev0:/dev/v4l-subdev0
@@ -49,12 +80,12 @@ services:
   oxygen:
     environment: *real
     # devices:
-    #   - /dev/ttyUSB0:/dev/ttyUSB0 # TODO(oxygen): PyroScience TOFTC2 (USB serial)
+    #   - /dev/ttyUSB0:/dev/ttyUSB0 # TODO(oxygen): PyroScience TOFTC2
 
   ph:
     environment: *real
     # devices:
-    #   - /dev/ttyUSB1:/dev/ttyUSB1 # TODO(ph): PyroScience pH reader (USB serial)
+    #   - /dev/ttyUSB1:/dev/ttyUSB1 # TODO(ph): PyroScience pH reader
 
   salinity:
     environment: *real
@@ -69,19 +100,19 @@ services:
   optical:
     environment: *real
     # devices:
-    #   - /dev/i2c-7:/dev/i2c-7    # TODO(optical): ADC for the photodiodes
+    #   - /dev/i2c-7:/dev/i2c-7 # TODO(optical): ADC for the photodiodes
     #   - /dev/gpiochip3:/dev/gpiochip3 # TODO(optical): 620 nm LED enable
 
   spectrometer:
     environment: *real
     # devices:
-    #   - /dev/bus/usb:/dev/bus/usb # TODO(spectrometer): FT232H (or vendor USB); prefer a udev
-    #                               # symlink + single node instead of the whole USB tree
+    #   - /dev/bus/usb:/dev/bus/usb # TODO(spectrometer): FT232H, prefer a udev symlink
+    #                               # instead of exposing the whole USB tree
 
   classifier:
     environment: *real
     # devices:
-    #   - /dev/dri/renderD129:/dev/dri/renderD129 # TODO(classifier): RK3588 NPU (rknpu)
+    #   - /dev/dri/renderD129:/dev/dri/renderD129 # TODO(classifier): RK3588 NPU
 
   recorder:
     environment:

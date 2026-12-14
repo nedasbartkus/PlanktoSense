@@ -6,6 +6,9 @@ import pytest
 from planktosense_common.testing import attach_fake_client, contract_violations
 
 import helpers
+import time
+from motor.tmc2209 import TMC2209
+from focus.hal import RealFocus
 from focus.hal import MockFocus
 from focus.main import FocusService
 
@@ -35,3 +38,41 @@ async def test_distance_limit(service):
         "actuator/focus", {"action": "move", "direction": "DOWN", "distance": 46}
     )
     assert "45" in reply["error"]["message"]
+
+
+def test_real_focus_uses_timed_velocity_and_clamps_speed(monkeypatch):
+    class FakeDriver:
+        clock_hz = 12_000_000
+
+        def __init__(self):
+            self.velocities = []
+            self.stops = 0
+
+        def probe(self):
+            pass
+
+        def set_velocity(self, velocity):
+            self.velocities.append(velocity)
+
+        def stop(self):
+            self.stops += 1
+
+        def close(self):
+            pass
+
+    driver = FakeDriver()
+    monkeypatch.setattr(
+        TMC2209,
+        "from_environment",
+        staticmethod(lambda device: driver),
+    )
+    now = [0.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+
+    focus = RealFocus()
+    focus.configure(40, 5)
+    assert focus.move("DOWN", 10, 10) == 2
+    assert driver.velocities[0] < 0
+    now[0] = 2
+    assert focus.at_goal()
+    assert driver.stops == 1

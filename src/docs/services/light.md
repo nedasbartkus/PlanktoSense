@@ -6,9 +6,9 @@ The light runs on `planktosense_common.Service`, with its hardware behind [`hal.
 
 | Direction | Topic | Payload |
 |---|---|---|
-| in | `light` (**upstream, no prefix**: kept for `lib/scope.js` and the backend) | `{"action": "on", "value"?: 0..1}`, `off`, `save`, `status` |
+| in | `light` (**upstream, no prefix**: kept for `lib/scope.js` and the backend) | `on`, `off`, `save`, `status`, or `{"action":"set-rgb","red":0..1,"green":0..1,"blue":0..1}` |
 | in | `actuator/light` (new alias that follows the `actuator/<name>` convention) | same |
-| out | `status/light` (retained) | `{"status": "On" \| "Off", "value": 0..1}` |
+| out | `status/light` (retained) | `{"status": "On" \| "Off", "value": 0..1, "rgb":[red,green,blue]}` |
 | out | `led-operating-time` | `{"action": "increment", "seconds": n}`, sent on every off; the backend sums it |
 | out | `health/light` (retained, Last Will) | `online` / `offline` |
 
@@ -16,12 +16,13 @@ The light runs on `planktosense_common.Service`, with its hardware behind [`hal.
 
 Note: the upstream README says `status/light` contains `"action": "On"`. The code actually publishes `"status": "On"`, and the contract documents what the code does.
 
-**HAL** (`LightHAL`): `on()`, `off()`, `set_value(v)`, `get_value()`, `is_off()`, `save()`, `close()`.
+Scalar `on` keeps backward compatibility by setting all channels to the same intensity. `set-rgb` controls the three channels independently. Strobing is intentionally not exposed; Linux/Python timing is not synchronized to the camera.
+
+**HAL** (`LightHAL`): `on()`, `off()`, `set_value(v)`, `set_rgb(r,g,b)`, `get_value()`, `get_rgb()`, `is_off()`, `close()`.
 
 | Class | Selected by | What it is |
 |---|---|---|
 | `MockLight` | `HAL=mock` | keeps the state in memory |
-| `RealLight` | `HAL=real` | the upstream I²C drivers, picked by `hat_version` in `hardware.json`: LM36011 (HAT v1.2) or MCP4725 (HAT v3.3) |
+| `RealLight` | `HAL=real` | CAT4109 red/green/blue channels on configured Linux PWM outputs |
 
-TODO(light):
-- [ ] Which LED driver does the PlanktoSense board use? Its I²C bus and address on the Rock 5B? `LM36011.py` still reads `/home/pi/PlanktoScope/hardware.json`.
+Set `LIGHT_PWM_FREQUENCY_HZ` and each `LED_{RED,GREEN,BLUE}_PWM_CHIP` / `_CHANNEL` from the target Rock 5B's enabled PWM overlays. The schematic's generic header labels do not provide PWM channel numbers.

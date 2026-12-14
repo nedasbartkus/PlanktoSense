@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/actuator.sample_pump.json",
+  "title": "actuator/sample_pump command",
+  "type": "object",
+  "required": ["action"],
+  "properties": {
+    "action": {"enum": ["set-speed", "stop", "status"]},
+    "speed": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1,
+      "description": "Signed speed: -1 full speed one way, 0 stop, 1 full speed the other way."
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"action": {"const": "set-speed"}}},
+      "then": {"required": ["speed"]}
+    }
+  ],
+  "additionalProperties": true
+}

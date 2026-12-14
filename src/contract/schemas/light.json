@@ -2,5 +2,20 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://planktosense.local/schemas/light.json",
   "title": "light command (upstream, no prefix)",
-  "$ref": "_defs.json#/$defs/onOffCommand"
+  "oneOf": [
+    {
+      "$ref": "_defs.json#/$defs/onOffCommand"
+    },
+    {
+      "type": "object",
+      "required": ["action", "red", "green", "blue"],
+      "properties": {
+        "action": {"const": "set-rgb"},
+        "red": {"type": "number", "minimum": 0, "maximum": 1},
+        "green": {"type": "number", "minimum": 0, "maximum": 1},
+        "blue": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "additionalProperties": true
+    }
+  ]
 }

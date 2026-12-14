@@ -9,9 +9,9 @@
 # Build context: src/ (needs contract/, common/, controller/, default-configs/).
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
-# UV_GROUPS="" -> mock image (no Pi/hardware libraries). compose.hardware.yaml sets "hardware".
-# TODO(rock5b): the "hardware" group still lists Raspberry Pi libraries (picamera2 needs
-# python3-libcamera from the Raspberry Pi apt repo, rpi-gpio does not work on RK3588).
+# UV_GROUPS="" -> mock image. compose.hardware.yaml sets "hardware" for pyserial/periphery.
+# The upstream picamera2 camera path is not a Rock 5B dependency; RK3588 camera integration remains
+# a separate task.
 ARG UV_GROUPS=""
 
 ENV PYTHONUNBUFFERED=1 \
@@ -23,12 +23,6 @@ ENV PYTHONUNBUFFERED=1 \
     PLANKTOSCOPE_HARDWARE_CONFIG=/data/config/hardware.json \
     PLANKTOSCOPE_DATA_PATH=/data \
     PLANKTOSENSE_DATA_PATH=/data
-
-# Build tools only when hardware libraries need compiling (spidev, rpi-gpio...).
-RUN if [ -n "$UV_GROUPS" ]; then \
-      apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libcap-dev git \
-      && rm -rf /var/lib/apt/lists/*; \
-    fi
 
 WORKDIR /app/controller
 

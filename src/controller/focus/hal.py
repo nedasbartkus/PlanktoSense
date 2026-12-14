@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright PlanktoScope project contributors; PlanktoSense contributors.
-"""Focus stage hardware abstraction.
-
-HAL=mock -> MockFocus (simulated timing), HAL=real -> RealFocus (TMC2209 over UART, TODO).
-Tmc5160Focus is the upstream PlanktoScope driver (TMC5160 over SPI), kept for reference.
-"""
+"""Focus HAL with mock timing and open-loop TMC2209 UART implementations."""
 
 import time
 from abc import ABC, abstractmethod
+from math import isfinite
+
+from motor.tmc2209 import TMC2209, velocity_value
 
 """Step forward"""
 FORWARD = 1
@@ -19,6 +18,10 @@ class FocusHAL(ABC):
     """Moves the focus stage. Units: mm and mm/s, as on the MQTT API."""
 
     def configure(self, steps_per_mm: float, max_speed: float) -> None:
+        if not isfinite(steps_per_mm) or steps_per_mm <= 0:
+            raise ValueError("steps_per_mm must be a positive finite number")
+        if not isfinite(max_speed) or max_speed <= 0:
+            raise ValueError("max_speed must be a positive finite number")
         self.steps_per_mm = steps_per_mm
         self.max_speed = max_speed
 
@@ -41,6 +44,10 @@ class MockFocus(FocusHAL):
         self._until = 0.0
 
     def move(self, direction: str, distance: float, speed: float) -> float:
+        if direction not in ("UP", "DOWN"):
+            raise ValueError("direction must be UP or DOWN")
+        if not isfinite(distance) or not isfinite(speed) or distance <= 0 or speed <= 0:
+            raise ValueError("distance and speed must be positive finite numbers")
         duration = distance / speed
         self._until = time.monotonic() + duration
         return duration
@@ -56,28 +63,52 @@ class MockFocus(FocusHAL):
 
 
 class RealFocus(FocusHAL):
-    """TMC2209 stepper driver over UART on the Rock 5B.
+    """Open-loop, timed TMC2209 velocity control over the shared UART bus.
 
-    TODO(focus): implement with pyserial (TMC2209 UART), same structure as pump/hal.py RealPump.
-    TODO(focus): confirm the focus stage still uses a stepper in the PlanktoSense mechanics.
+    Moves are relative and time-based; without STEP/DIR feedback or endstops the stage must
+    be homed mechanically before use and position accuracy is not guaranteed.
     """
 
+    def __init__(self) -> None:
+        self.driver = TMC2209.from_environment("FOCUS")
+        self.driver.probe()
+        self._until = 0.0
+
     def move(self, direction: str, distance: float, speed: float) -> float:
-        raise NotImplementedError("RealFocus.move (TMC2209 UART driver)")
+        if direction not in ("UP", "DOWN"):
+            raise ValueError("direction must be UP or DOWN")
+        if not isfinite(distance) or not isfinite(speed) or distance <= 0 or speed <= 0:
+            raise ValueError("distance and speed must be positive finite numbers")
+        if speed > self.max_speed:
+            speed = self.max_speed
+        duration = distance / speed
+        velocity = velocity_value(speed * self.steps_per_mm, self.driver.clock_hz)
+        if velocity == 0:
+            raise ValueError("requested focus speed is below the TMC2209's minimum velocity")
+        if direction == "DOWN":
+            velocity = -velocity
+        self.driver.set_velocity(velocity)
+        self._until = time.monotonic() + duration
+        return duration
 
     def at_goal(self) -> bool:
-        raise NotImplementedError("RealFocus.at_goal (TMC2209 UART driver)")
+        if self._until and time.monotonic() >= self._until:
+            self.stop()
+        return self._until == 0.0
 
     def release(self) -> None:
-        raise NotImplementedError("RealFocus.release (TMC2209 UART driver)")
+        self.stop()
 
     def stop(self) -> None:
-        raise NotImplementedError("RealFocus.stop (TMC2209 UART driver)")
+        self.driver.stop()
+        self._until = 0.0
+
+    def close(self) -> None:
+        self.driver.close()
 
 
 class Tmc5160Focus(FocusHAL):
-    """Upstream PlanktoScope focus driver: TMC5160 over SPI. Moved unchanged from upstream
-    focus/main.py; not selectable. TODO(focus): delete once RealFocus works."""
+    """Unselected upstream TMC5160/SPI implementation, retained as a calibration reference."""
 
     def __init__(self) -> None:
         from motor.motor import Motor
@@ -88,7 +119,7 @@ class Tmc5160Focus(FocusHAL):
 
     def configure(self, steps_per_mm: float, max_speed: float) -> None:
         super().configure(steps_per_mm, max_speed)
-        self.focus_stepper.speed = max_speed * steps_per_mm * 256
+        self.focus_stepper.speed = int(max_speed * steps_per_mm * 256)
 
     def move(self, direction: str, distance: float, speed: float) -> float:
         # We are going to use 256 microsteps, so we need to multiply by 256 the steps number

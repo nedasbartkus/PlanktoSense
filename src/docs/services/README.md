@@ -7,10 +7,11 @@ PlanktoSense runs each process in its own container: one shared image, `docker/p
 
 | Service | Topics | Status |
 |---|---|---|
-| [pump](./pump.md) | `actuator/pump` | upstream API, on the base class; TMC2209 HAL is TODO |
-| [focus](./focus.md) | `actuator/focus` | upstream API, on the base class; TMC2209 HAL is TODO |
-| [light](./light.md) | `light`, `actuator/light` | upstream API, on the base class |
-| [bubbler](./bubbler.md) | `actuator/bubbler` | upstream API, on the base class; TODO: still needed? |
+| [pump](./pump.md) | `actuator/pump` | upstream API; timed TMC2209 UART HAL |
+| [focus](./focus.md) | `actuator/focus` | upstream API; timed TMC2209 UART HAL (open-loop) |
+| [light](./light.md) | `light`, `actuator/light` | upstream API plus per-channel RGB; CAT4109 PWM |
+| [bubbler](./bubbler.md) | `actuator/bubbler` | upstream API; DRV8231A PWM and direction GPIO |
+| [sample_pump](./sample_pump.md) | `actuator/sample_pump` | DFR0523 PWM servo, signed speed and stop |
 | [imager](./imager.md) | `imager/#` | upstream code (paho), camera HAL boundary; Rock camera is TODO |
 | [oxygen](./oxygen.md) | `sensor/oxygen` | new skeleton (PyroScience TOFTC2) |
 | [ph](./ph.md) | `sensor/ph` | new skeleton (PyroScience pH) |
@@ -23,7 +24,7 @@ PlanktoSense runs each process in its own container: one shared image, `docker/p
 
 - **display:** the e-paper display isn't used in PlanktoSense. It was removed in commit 19654a4 and isn't part of the stack. `lib/scope.js` still publishes to the `display` topic, with no subscriber.
 - **[`sensors/main.py`](../../controller/sensors/main.py):** an empty placeholder from earlier planning. Each sensor is now its own service (above). TODO: delete it once the team agrees.
-- **[`motor/`](../../controller/motor):** the upstream TMC5160/SPI driver. The `Tmc5160*` classes in `pump/hal.py` and `focus/hal.py` still use it as reference.
+- **[`motor/motor.py`](../../controller/motor/motor.py):** upstream TMC5160/SPI reference. [`motor/tmc2209.py`](../../controller/motor/tmc2209.py) implements the addressed UART transport for the Rock board.
 - `mqtt.py` is the upstream threaded paho client, still used by the imager. `helpers.py` holds the hardware.json helpers and the legacy `mqtt_reply`.
 
 Hardware-only Python libraries are in the `hardware` dependency group of `pyproject.toml`, so mock mode installs without them:
@@ -35,6 +36,6 @@ uv run --no-default-groups --group dev pytest       # all service tests, mock HA
 ## Notes on upstream directories
 
 - [`segmenter/`](../../segmenter): see [segmenter.md](./segmenter.md).
-- [`controller/motor/`](../../controller/motor) is upstream code for the **TMC5160 over SPI**. PlanktoSense uses **TMC2209 over UART**, so it isn't used; it stays as reference for `Tmc5160Pump` and `Tmc5160Focus`. TODO: remove it once the TMC2209 driver works.
+- [`controller/motor/motor.py`](../../controller/motor/motor.py) is the upstream **TMC5160 over SPI** reference used only by the retained `Tmc5160Pump`/`Tmc5160Focus` classes. Real Rock 5B motors use [`controller/motor/tmc2209.py`](../../controller/motor/tmc2209.py) over UART.
 - [`os/`](../../os) is upstream, Raspberry Pi OS specific. It doesn't contain upstream's `setup.sh` or the Mosquitto config. On the Rock 5B use [`provisioning/setup.sh`](../../../provisioning/setup.sh); the broker config is in [`broker/`](../../broker).
 - `src/README.md` and the READMEs inside `src/` are the upstream ones. Their Raspberry Pi and systemd instructions need Rock 5B adaptation.
