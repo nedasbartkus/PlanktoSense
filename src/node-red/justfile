@@ -30,7 +30,7 @@ dev:
     node --watch-path /opt/PlanktoScope/node-red/nodes/ /usr/local/bin/node-red --settings /opt/PlanktoScope/node-red/settings.cjs
 
 test:
-    validator projects/dashboard/flows.json
+    validator flows.json
     validator global.json
     npx eslint .
     cd nodes && node --test
