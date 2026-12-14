@@ -11,6 +11,7 @@ node_modules
 hardware.json
 config.json
 calibration.json
+!default-configs/calibration.json
 
 data
 
