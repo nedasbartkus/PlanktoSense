@@ -32,8 +32,9 @@ module.exports = {
  *  - nodesDir
  ******************************************************************************/
 
-    /** The file containing the flows. If not set, defaults to flows_<hostname>.json **/
-    flowFile: 'flows.json',
+    /** The file containing the flows. In the container this points at a mounted volume
+     *  so flows survive recreation of the container. **/
+    flowFile: process.env.NODE_RED_FLOW_FILE || 'flows.json',
 
     /** By default, credentials are encrypted in storage using a generated key. To
      * specify your own secret, set the following property.
@@ -340,7 +341,8 @@ module.exports = {
      */
     contextStorage: {
        default: {
-           module:"localfilesystem"
+           module: "localfilesystem",
+           config: process.env.NODE_RED_CONTEXT_DIR ? { dir: process.env.NODE_RED_CONTEXT_DIR } : {},
        },
     },
 

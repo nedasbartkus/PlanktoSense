@@ -2,7 +2,12 @@ import mqtt from "mqtt"
 import { pEventIterator } from "p-event"
 import "observable-polyfill"
 
-const hostname = globalThis?.location?.hostname || "localhost"
+// In the browser use the page host; in Node (backend/custom nodes) allow an
+// explicit broker host so containers can reach the Compose mosquitto service.
+const hostname =
+  globalThis?.process?.env?.MQTT_HOST ||
+  globalThis?.location?.hostname ||
+  "localhost"
 
 export const client = mqtt.connect(`ws://${hostname}:9001/`, {
   protocolVersion: 5,
