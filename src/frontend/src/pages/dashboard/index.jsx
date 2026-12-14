@@ -30,6 +30,16 @@ const topics = sensors.flatMap(({ id }) => [
   `health/${id}`,
 ])
 
+// VITE_GRAFANA_PORT is injected by the frontend image build from GRAFANA_PORT in compose.yaml.
+const GRAFANA_PORT = import.meta.env.VITE_GRAFANA_PORT || "3001"
+const GRAFANA_DASHBOARD_PATH =
+  "/d/planktosense-live/live-sensors?kiosk=tv&refresh=5s&theme=dark"
+
+function grafanaDashboardUrl() {
+  if (typeof window === "undefined") return ""
+  return `${window.location.protocol}//${window.location.hostname}:${GRAFANA_PORT}${GRAFANA_DASHBOARD_PATH}`
+}
+
 function formatTimestamp(timestamp) {
   const date = new Date(timestamp)
   return Number.isNaN(date.getTime())
@@ -164,6 +174,31 @@ export default function Dashboard() {
         </p>
         <span>Open Preview →</span>
       </a>
+
+      <section class="panel grafana-panel" aria-labelledby="grafana-heading">
+        <div class="panel-heading">
+          <h2 id="grafana-heading">Live sensor history</h2>
+          <a
+            class="outline"
+            href={grafanaDashboardUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open in Grafana →
+          </a>
+        </div>
+        <iframe
+          class="grafana-frame"
+          src={grafanaDashboardUrl()}
+          title="Live sensors Grafana dashboard"
+          loading="lazy"
+          allow="fullscreen"
+        />
+        <p class="muted">
+          Historical charts from Prometheus. If the panel is blank, check that
+          Grafana is running on port {GRAFANA_PORT} and allows embedding.
+        </p>
+      </section>
 
       <section class="metric-grid" aria-label="Live sensor readings">
         <For each={metrics}>

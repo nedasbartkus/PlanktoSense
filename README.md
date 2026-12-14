@@ -101,7 +101,7 @@ The backend stays on the host (proxy routes `/api/` to `localhost:4000`). Its de
 
 `just mock` / `just up` also starts Prometheus and Grafana:
 
-- Grafana: <http://localhost:3001> (default `admin` / `admin`. Set `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` in `src/.env` to change). Host port 3000 is reserved for the frontend. The "Live sensors" dashboard is already provisioned.
+- Grafana: <http://localhost:3001> (default `admin` / `admin`. Set `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` in `src/.env` to change). Host port 3000 is reserved for the frontend. The "Live sensors" dashboard is already provisioned and embedded on the frontend dashboard page; Grafana is configured for anonymous viewers and iframe embedding, and the frontend build gets its port from `GRAFANA_PORT`.
 - Prometheus: <http://localhost:9090>. `just monitoring` prints both URLs.
 
 The `metrics` container bridges MQTT to Prometheus. Every numeric scalar in a `data/<name>` envelope becomes a `planktosense_value` gauge labelled `service`, `metric` and `unit`. String fields (currently the classifier's `label`) become extra labels. Retained health and status drive `planktosense_service_up` and `planktosense_service_error`. Spectrometer previews are reduced to `planktosense_spectrum_peak_wavelength`, `planktosense_spectrum_peak_counts` and `planktosense_spectrum_total_counts` plus generic array summaries; raw images, raw spectra and classifier's string label are intentionally not metrics.

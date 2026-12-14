@@ -7,6 +7,10 @@
 FROM node:24-bookworm-slim AS frontend-build
 WORKDIR /app/frontend
 
+# Keep the embedded Grafana iframe in sync with GRAFANA_PORT from compose.yaml.
+ARG VITE_GRAFANA_PORT=3001
+ENV VITE_GRAFANA_PORT=$VITE_GRAFANA_PORT
+
 # Dependencies first so source edits reuse the npm layer. --force matches frontend/justfile
 # (upstream has conflicting peer ranges).
 COPY frontend/package.json frontend/package-lock.json ./

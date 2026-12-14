@@ -116,6 +116,20 @@
   background: #fff;
 }
 
+.page :global(.grafana-panel) {
+  padding-bottom: 0.85rem;
+}
+
+.page :global(.grafana-frame) {
+  display: block;
+  width: 100%;
+  height: min(70vh, 46rem);
+  min-height: 28rem;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  background: #f5f5f5;
+}
+
 .page :global(.panel-heading) {
   display: flex;
   align-items: center;
