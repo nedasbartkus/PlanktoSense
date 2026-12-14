@@ -184,6 +184,10 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # Allow the frontend dashboard page to embed the provisioned board in an iframe.
+      GF_SECURITY_ALLOW_EMBEDDING: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
@@ -197,6 +201,8 @@ services:
       context: .
       dockerfile: docker/node.Dockerfile
       target: frontend
+      args:
+        VITE_GRAFANA_PORT: ${GRAFANA_PORT:-3001}
     ports:
       - "${FRONTEND_PORT:-3000}:80"
     restart: unless-stopped
