@@ -1,0 +1,18 @@
+P  JOB   LED                                                                    
+P  CODE  00                                                                     
+P  UNITS CUST 0                                                                 
+P  arrayDim   N                                                                 
+P  VER   IPC-D-356A                                                             
+P  IMAGE PRIMARY                                                                
+317+5V              J1    -1    D0394PA00X+059057Y-035907X0669Y0669R180 S0      
+327+5V              LED1  -1          A01X+062500Y-034409X0315Y0335R270 S2      
+327+5V              LED1  -2          A01X+062500Y-033898X0315Y0335R270 S2      
+327+5V              LED1  -3          A01X+062500Y-033386X0315Y0335R270 S2      
+327+5V              LED1  -7          A01X+061644Y-033898X0748Y0000R180 S2      
+317NET-(J1-PIN_2)   J1    -2    D0394PA00X+059057Y-034907X0669Y0000R180 S0      
+327NET-(J1-PIN_2)   LED1  -6          A01X+060787Y-034409X0315Y0335R270 S2      
+317NET-(J1-PIN_3)   J1    -3    D0394PA00X+059057Y-033907X0669Y0000R180 S0      
+327NET-(J1-PIN_3)   LED1  -5          A01X+060787Y-033898X0315Y0335R270 S2      
+317NET-(J1-PIN_4)   J1    -4    D0394PA00X+059057Y-032907X0669Y0000R180 S0      
+327NET-(J1-PIN_4)   LED1  -4          A01X+060787Y-033386X0315Y0335R270 S2      
+999                                                                             

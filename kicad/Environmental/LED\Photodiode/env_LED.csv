@@ -1,0 +1,5 @@
+"Reference","Qty","Value","DNP","Exclude from BOM","Exclude from Board","Exclude from Simulation","Exclude from Position Files","Footprint","Datasheet"
+"D1","1","S5973","","","","","${EXCLUDE_FROM_POS_FILES}","Samacsys:S5973","https://componentsearchengine.com/Datasheets/2/S5973.pdf"
+"D2","1","LED","","","","","${EXCLUDE_FROM_POS_FILES}","Package_TO_SOT_THT:TO-46-2",""
+"J1","1","Conn_01x03_Pin","","","","","${EXCLUDE_FROM_POS_FILES}","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Horizontal",""
+"J2","1","Conn_01x02_Pin","","","","","${EXCLUDE_FROM_POS_FILES}","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Horizontal",""
