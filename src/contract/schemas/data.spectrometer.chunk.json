@@ -3,7 +3,7 @@
   "$id": "https://planktosense.local/schemas/data.spectrometer.chunk.json",
   "title": "data/spectrometer/chunk",
   "type": "object",
-  "description": "Announces a chunk file written to /data/spectra/. Raw spectra (~19 MB/s) NEVER go over MQTT.",
+  "description": "Announces a raw chunk file (uint16 LE frames, + .json sidecar) written under /data/spectra/raw/. Only published when raw storage is enabled (SPECTRUM_STORE includes raw). Raw spectra (~19 MB/s) NEVER go over MQTT.",
   "required": [
     "path",
     "t_start",

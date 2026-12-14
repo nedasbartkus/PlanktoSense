@@ -35,7 +35,8 @@
       "additionalProperties": false
     },
     "measurementValue": {
-      "oneOf": [
+      "description": "A value in data/<name> 'values': number, string, boolean, or an array of numbers or of strings (e.g. quality flags).",
+      "anyOf": [
         {
           "type": "number"
         },
@@ -49,6 +50,12 @@
           "type": "array",
           "items": {
             "type": "number"
+          }
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         }
       ]

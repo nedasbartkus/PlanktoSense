@@ -72,11 +72,22 @@ services:
     #   - /dev/i2c-7:/dev/i2c-7    # TODO(optical): ADC for the photodiodes
     #   - /dev/gpiochip3:/dev/gpiochip3 # TODO(optical): 620 nm LED enable
 
+  # The spectrometer needs no device node: the Red Pitaya STEMlab 125-14 streams frames over
+  # Ethernet (TCP, docs/services/spectrometer-protocol.md). The container reaches it through the
+  # default bridge network (NAT), so no host networking is needed.
+  # TODO(spectrometer-hw): fixed IP / DHCP reservation for the Red Pitaya; Gigabit link between
+  # the Red Pitaya and the Rock (same switch, or a direct cable with static addresses).
   spectrometer:
-    environment: *real
-    # devices:
-    #   - /dev/bus/usb:/dev/bus/usb # TODO(spectrometer): FT232H (or vendor USB); prefer a udev
-    #                               # symlink + single node instead of the whole USB tree
+    environment:
+      <<: *real
+      SPECTROMETER_SOURCE: redpitaya
+      REDPITAYA_HOST: ${REDPITAYA_HOST:-redpitaya.local}
+      REDPITAYA_PORT: "5555"
+      AUTOSTART: "1"                 # measure on boot (every MEASURE_INTERVAL s)
+      SPECTRUM_STORE: npz            # add ",raw" to keep raw frames (~69 GB/h at full rate)
+      # SPECTROMETER_CONFIG: /data/config/spectrometer.toml
+      # WAVELENGTH_CALIBRATION: /data/config/wavelength_calibration.json  # TODO(spectrometer-hw)
+      # CHLOROPHYLL_CALIBRATION: /data/config/chl_fluorescence.json       # TODO(chlorophyll-cal)
 
   classifier:
     environment: *real

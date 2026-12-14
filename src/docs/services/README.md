@@ -17,7 +17,7 @@ PlanktoSense runs each process in its own container: one shared image, `docker/p
 | [salinity](./salinity.md) | `sensor/salinity` | new skeleton |
 | [pressure](./pressure.md) | `sensor/pressure` | new skeleton (2 sensors) |
 | [optical](./optical.md) | `sensor/optical` | new skeleton (3 photodiodes, 620 nm LEDs) |
-| [spectrometer](./spectrometer.md) | `sensor/spectrometer` | placeholder (hardware undecided) |
+| [spectrometer](./spectrometer.md) | `sensor/spectrometer`, `data/spectrometer/*` | S11639-01 via Red Pitaya (TCP, [protocol](./spectrometer-protocol.md)); full pipeline + chlorophyll on simulator / fake server; real Red Pitaya program is TODO |
 | [classifier](./classifier.md) | `sensor/classifier` | placeholder (RKNN on the NPU) |
 | [recorder](./recorder.md) | `sensor/recorder`, `data/#`, `status/#` | stub (SQLite single writer) |
 
