@@ -979,6 +979,9 @@ class SegmenterProcess(multiprocessing.Process):
             logger.debug(last_message)
             self.segmenter_client.read_message()
 
+        if "ML-segmenter" in last_message:
+
+
         if "action" in last_message:
             # If the command is "segment"
             if last_message["action"] == "segment":
