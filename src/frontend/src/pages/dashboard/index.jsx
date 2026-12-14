@@ -32,8 +32,10 @@ const topics = sensors.flatMap(({ id }) => [
 
 // VITE_GRAFANA_PORT is injected by the frontend image build from GRAFANA_PORT in compose.yaml.
 const GRAFANA_PORT = import.meta.env.VITE_GRAFANA_PORT || "3001"
+// Bare `kiosk` hides Grafana's global navigation but keeps the dashboard
+// toolbar (time range, refresh, variables) visible in Grafana 11.6.
 const GRAFANA_DASHBOARD_PATH =
-  "/d/planktosense-live/live-sensors?kiosk=tv&refresh=5s&theme=dark"
+  "/d/planktosense-live/live-sensors?kiosk&from=now-1h&to=now&refresh=5s&theme=dark"
 
 function grafanaDashboardUrl() {
   if (typeof window === "undefined") return ""
@@ -175,18 +177,7 @@ export default function Dashboard() {
         <span>Open Preview →</span>
       </a>
 
-      <section class="panel grafana-panel" aria-labelledby="grafana-heading">
-        <div class="panel-heading">
-          <h2 id="grafana-heading">Live sensor history</h2>
-          <a
-            class="outline"
-            href={grafanaDashboardUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open in Grafana →
-          </a>
-        </div>
+      <section class="grafana-panel">
         <iframe
           class="grafana-frame"
           src={grafanaDashboardUrl()}
@@ -194,10 +185,6 @@ export default function Dashboard() {
           loading="lazy"
           allow="fullscreen"
         />
-        <p class="muted">
-          Historical charts from Prometheus. If the panel is blank, check that
-          Grafana is running on port {GRAFANA_PORT} and allows embedding.
-        </p>
       </section>
 
       <section class="metric-grid" aria-label="Live sensor readings">
