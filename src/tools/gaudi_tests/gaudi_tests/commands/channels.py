@@ -119,8 +119,8 @@ def run(args: argparse.Namespace, run: Run) -> Status:
             + "): its colour processing"
             + (f" (`saturation` = {sat_ctl})" if sat_ctl is not None else "")
             + " pushes them below black, so they are not linear there and their dark level "
-            "cannot be subtracted. Try `controls --set saturation=0` (R = G = B = luma) and "
-            "repeat, or use mode Y"
+            "cannot be subtracted. Re-run `controls` (it sets saturation 0: R = G = B = "
+            "luma) and repeat, or use mode Y"
         )
     if not red.any() and not grey:
         warnings.append(

@@ -30,7 +30,8 @@ class ReferenceLine:
 
 
 #: Lines a hobby setup can see. Fraunhofer lines: daylight (sky, never the sun itself);
-#: Hg / Eu / Tb: a compact fluorescent lamp (CFL) or fluorescent tube; LED: phone torch.
+#: Hg / Eu / Tb: a compact fluorescent lamp (CFL) or fluorescent tube; LED / LED2: phone torch
+#: (first and second diffraction order of the blue LED peak).
 REFERENCE_LINES: tuple[ReferenceLine, ...] = (
     ReferenceLine("K", 393.37, "Ca II K", "daylight", "dip", True),
     ReferenceLine("H", 396.85, "Ca II H", "daylight", "dip", True),
@@ -52,6 +53,17 @@ REFERENCE_LINES: tuple[ReferenceLine, ...] = (
     ReferenceLine("B", 686.72, "O2 band (atmosphere)", "daylight", "dip", True),
     ReferenceLine("a", 718.5, "H2O band (atmosphere)", "daylight", "dip", False),
     ReferenceLine("A", 759.37, "O2 band (atmosphere)", "daylight", "dip", True),
+    # The grating's second order puts wavelength L where 2 L falls in the first order: the
+    # LED peak again, far to the red side (outside the main spectrum: `--all-columns`). With
+    # "LED" it gives two points from the torch alone; both scale with the true LED peak.
+    ReferenceLine(
+        "LED2",
+        900.0,
+        "white LED blue peak, 2nd order (2 x 450 nm; same +-10 nm x 2)",
+        "phone torch",
+        "peak",
+        False,
+    ),
 )
 REFERENCE_BY_KEY = {ref.key.lower(): ref for ref in REFERENCE_LINES}
 

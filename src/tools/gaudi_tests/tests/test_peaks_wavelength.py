@@ -124,3 +124,15 @@ def test_fit_lowers_degree_until_monotonic_and_validates():
         fit_points([Point(1, 450)], 1280, "v")
     with pytest.raises(ValueError):
         fit_points([Point(1, 450), Point(1, 500)], 1280, "v")
+
+
+def test_led_first_and_second_order_give_a_line():
+    assert parse_nm("LED2")[0] == 2 * parse_nm("LED")[0]
+    # measured: LED peak at column 356.7, its second order at 1018.4
+    cal, degree = fit_points(
+        [Point(356.7, parse_nm("LED")[0]), Point(1018.4, parse_nm("LED2")[0])], 1280, "v"
+    )
+    assert degree == 1
+    assert nm_per_px(cal, 500) == pytest.approx(450 / (1018.4 - 356.7))
+    assert nm_at(cal, 470) == pytest.approx(527, abs=1)  # G filter peak: a sanity check
+    assert pixel_of(cal, 0) is None  # zero order (2 x 356.7 - 1018.4 = -305) is off-sensor

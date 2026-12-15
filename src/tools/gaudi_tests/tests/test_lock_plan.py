@@ -25,7 +25,7 @@ def test_gaudi_lock_values():
     assert values["power_line_frequency"] == 0
     assert values["zoom_absolute"] == 0
     assert values["pan_absolute"] == 0 and values["tilt_absolute"] == 0
-    assert values["contrast"] == 38 and values["saturation"] == 64 and values["hue"] == 0
+    assert values["contrast"] == 38 and values["saturation"] == 0 and values["hue"] == 0
     assert values["brightness"] == 0
 
 

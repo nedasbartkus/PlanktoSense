@@ -133,7 +133,7 @@ def test_channels_warns_when_colour_processing_clips_at_zero(rig, run_dir, tmp_p
     assert channels.run(args("channels", tmp_path, "--frames", "16"), run_dir) is Status.WARN
     data = run_dir.summary["commands"]["channels"]
     assert min(data["clipped_at_zero"].values()) > 0.3
-    assert "--set saturation=0" in run_dir.path("report.md").read_text()
+    assert "saturation 0" in run_dir.path("report.md").read_text()
 
 
 def test_channels_grey_image_recommends_luma(rig, run_dir, tmp_path):

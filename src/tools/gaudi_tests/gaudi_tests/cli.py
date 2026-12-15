@@ -26,7 +26,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "devices": ("devices", "list video devices, formats and controls; flag the Gaudi camera"),
     "controls": ("controls", "lock manual exposure/WB/gamma/...; check that controls stick"),
     "format": ("fmt", "measure fps and frame noise per format/resolution"),
-    "locate": ("locate", "find the spectrum band rows, orientation and extent (flashlight)"),
+    "locate": ("locate", "find the spectrum band rows, orientation and extent (torch on paper)"),
     "dark": ("dark", "dark level, zero clipping, hot pixels; brightness sweep (fiber covered)"),
     "noise": ("noise", "SNR vs band height and vs frames averaged (steady light)"),
     "linearity": ("linearity", "exposure sweep: linearity, gamma, saturation, working exposure"),
@@ -221,6 +221,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="minimum prominence as a fraction of the spectrum maximum",
     )
     p.add_argument("--smooth", type=int, default=5, help="moving-average width (px)")
+    p.add_argument(
+        "--all-columns",
+        action="store_true",
+        help="search the whole width, not only the main spectrum (e.g. the second order)",
+    )
 
     p = add("wavelength", common, capture)
     p.add_argument("--input", type=Path, help="saved spectrum (.csv or .npz); default: live")
@@ -232,6 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--prominence", type=float, default=0.02, help="as for peaks")
     p.add_argument("--smooth", type=int, default=5, help="as for peaks")
+    p.add_argument("--all-columns", action="store_true", help="as for peaks")
     p.add_argument("--degree", type=int, default=3, help="maximum polynomial degree")
     p.add_argument("--version", dest="cal_version", help="calibration version label")
 
@@ -243,6 +249,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seconds", type=float, default=60.0, help="how long to show the level")
 
     p = add("all", _common())
+    p.add_argument(
+        "--set",
+        action="append",
+        type=control_assignment,
+        metavar="NAME=VALUE",
+        help="passed on to `controls` (repeatable)",
+    )
     p.add_argument(
         "--skip",
         type=lambda s: [x for x in s.split(",") if x],

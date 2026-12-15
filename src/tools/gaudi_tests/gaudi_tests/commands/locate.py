@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright PlanktoSense contributors, based on the PlanktoScope project.
-"""``locate``: where the spectrum is on the sensor (phone flashlight into the fiber).
+"""``locate``: where the spectrum is on the sensor (phone torch on white paper).
 
 Saves the full frame and its row/column profiles, finds the band rows (``GAUDI_ROWS``), the
 orientation (blue end left or right, from the B and R channel centroids) and the horizontal

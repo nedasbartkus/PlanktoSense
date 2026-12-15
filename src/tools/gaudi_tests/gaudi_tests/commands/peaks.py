@@ -81,9 +81,12 @@ def acquire(args: argparse.Namespace, run: Run, instruction: str) -> Spectrum:
     )
 
 
-def features(spec: Spectrum, prominence: float, smooth_width: int) -> list[Feature]:
-    """Peaks and dips within the main spectrum, in column order, positions in frame columns."""
-    if spec.cols is not None:
+def features(
+    spec: Spectrum, prominence: float, smooth_width: int, all_columns: bool = False
+) -> list[Feature]:
+    """Peaks and dips within the main spectrum (or every column), in column order, positions
+    in frame columns."""
+    if spec.cols is not None and not all_columns:
         offset = spec.columns[0]
         local = (int(spec.cols[0] - offset), int(spec.cols[1] - offset))
     else:
@@ -127,7 +130,7 @@ def plot_features(run: Run, spec: Spectrum, found: list[Feature], name: str, tit
 
 def run(args: argparse.Namespace, run: Run) -> Status:
     spec = acquire(args, run, LIGHT_SOURCES)
-    found = features(spec, args.prominence, args.smooth)
+    found = features(spec, args.prominence, args.smooth, args.all_columns)
     save_spectrum(run, spec, args.smooth)
     run.write_csv(
         "peaks.csv",
@@ -162,9 +165,10 @@ def run(args: argparse.Namespace, run: Run) -> Status:
     body = [
         f"Spectrum: {spec.source}; "
         + (
-            f"features searched in columns {spec.cols[0]}:{spec.cols[1]} (main spectrum)."
-            if spec.cols
-            else "whole spectrum searched (run `locate` to limit it to the main spectrum)."
+            f"features searched in columns {spec.cols[0]}:{spec.cols[1]} (main spectrum; "
+            "`--all-columns` searches the whole width, e.g. for the second order)."
+            if spec.cols and not args.all_columns
+            else "whole width searched."
         ),
         f"Prominence >= {args.prominence * 100:g} % of the maximum, smoothing {args.smooth} px.",
         "",

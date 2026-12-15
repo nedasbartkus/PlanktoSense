@@ -90,7 +90,7 @@ def ask_points(found: list[Feature]) -> list[Point]:
 
 def run(args: argparse.Namespace, run: Run) -> Status:
     spec = acquire(args, run, LIGHT_SOURCES)
-    found = features(spec, args.prominence, args.smooth)
+    found = features(spec, args.prominence, args.smooth, args.all_columns)
     save_spectrum(run, spec, args.smooth)
     if args.points:
         given = Path(args.points)

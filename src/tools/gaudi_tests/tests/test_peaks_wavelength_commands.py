@@ -85,3 +85,13 @@ def test_wavelength_needs_two_points(scene, run_dir, tmp_path):
     assert status is Status.FAIL
     assert not run_dir.path("wavelength_calibration.json").exists()
     assert "wavelength_calibration" not in run_dir.summary["recommended"]
+
+
+def test_peaks_all_columns_searches_outside_the_main_spectrum(scene, run_dir, tmp_path):
+    run_dir.recommend("spectrum_extent", "120:200", "locate")  # only the G peak inside
+    peaks.run(args("peaks", tmp_path, "--prominence", "0.1"), run_dir)
+    inside = [f for f in run_dir.summary["commands"]["peaks"]["features"] if f["kind"] == "peak"]
+    assert [round(f["column"] / 10) * 10 for f in inside] == [160]
+    peaks.run(args("peaks", tmp_path, "--prominence", "0.1", "--all-columns"), run_dir)
+    every = [f for f in run_dir.summary["commands"]["peaks"]["features"] if f["kind"] == "peak"]
+    assert [round(f["column"] / 10) * 10 for f in every] == [80, 160, 240]

@@ -364,8 +364,8 @@ def lock_plan(
 
     Auto exposure/gain/white balance off, exposure_dynamic_framerate off, fixed exposure, fixed
     gain (its default), fixed WB temperature, lowest gamma, no sharpening, no backlight
-    compensation, no anti-flicker, no digital zoom/pan/tilt; contrast/saturation/hue at their
-    defaults. ``overrides`` (``controls --set``) replace any of these values or set another
+    compensation, no anti-flicker, no digital zoom/pan/tilt, colour saturation 0 (grey: no
+    chroma clipping); contrast/hue at their defaults. ``overrides`` (``controls --set``) replace any of these values or set another
     existing control. Raises ``ValueError`` if a requested value is out of range or a control
     to override does not exist.
     """
@@ -427,7 +427,11 @@ def lock_plan(
         if info := controls.get(name):
             value = info.min if name == "zoom_absolute" else info.default
             add(name, value, "no digital zoom/pan/tilt" if name != "focus_absolute" else "fixed")
-    for name in ("contrast", "saturation", "hue"):
+    if info := controls.get("saturation"):
+        # measured on the Gaudi camera: colour saturation (default 64) pushes the weaker
+        # channels below black (clipped at 0) and B / R hit the chroma limit below 255
+        add(info.name, _clamp(info, 0), "no colour processing (R = G = B = luma)")
+    for name in ("contrast", "hue"):
         if info := controls.get(name):
             add(name, info.default, "locked at default")
     if info := controls.get("brightness"):

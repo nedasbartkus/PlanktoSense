@@ -206,8 +206,8 @@ def run(args: argparse.Namespace, run: Run) -> Status:
         warnings.append(
             "channels stop rising below 255 (camera colour processing clips them): "
             + ", ".join(f"{w} {c} at {v:.0f}" for (w, c), v in plateaus.items())
-            + f"; a 255 saturation test misses this, use {plateau_threshold(low)} (or lower "
-            "the `saturation` control: `controls --set saturation=0`)"
+            + f"; a 255 saturation test misses this, use {plateau_threshold(low)} (or set "
+            "the `saturation` control to 0, the default of `controls`)"
         )
     if main.band_sat_pixels[0] > 0:
         warnings.append("the band saturates already at the shortest exposure: dim the light")
