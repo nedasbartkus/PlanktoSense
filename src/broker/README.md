@@ -12,6 +12,18 @@ config is [`mosquitto.conf`](./mosquitto.conf), mounted read-only.
 - **`max_packet_size`:** 256 KiB. This backs up the bulk-data rule: raw spectra never go over MQTT.
 - **Anonymous access:** allowed for now, while we develop on a closed network.
 
+## Red Pitaya / FPGA data
+
+The Red Pitaya STEMlab sends its acquisition stream over Ethernet to the Rock 5B
+`spectrometer` service. That service—not the FPGA—connects to Mosquitto and
+publishes the existing `data/spectrometer/chunk` metadata and bounded
+`data/spectrometer/preview` messages. Raw spectra must be stored as files and
+must not be sent through MQTT. No additional Mosquitto listener or topic is
+needed for this integration; the receiver's Ethernet protocol and implementation
+are still pending. If ACLs are enabled, grant the Rock 5B `spectrometer` service
+the existing `spectrometer` account, rather than adding a broker identity for
+the Red Pitaya.
+
 Upstream PlanktoScope ran Mosquitto from apt with the same two listeners and anonymous access.
 This repo had no upstream config file (`src/os/` only contains a README), so this file is new.
 

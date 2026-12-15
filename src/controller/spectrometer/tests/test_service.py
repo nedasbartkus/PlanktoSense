@@ -79,9 +79,15 @@ async def test_measure_publishes_spectra_result_and_preview(tmp_path):
     assert Path(result["files"][0]).is_file() and mid in result["files"][0]
 
     spectra = client.payloads("data/spectrometer/spectrum")
-    assert [s["values"]["phase"] for s in spectra] == ["dark", "sample"]
+    assert [s["values"]["phase"] for s in spectra] == [
+        "dark",
+        "sample",
+        "sample_620",
+        "sample_645",
+        "sample_660",
+    ]
     assert all(s["values"]["measurement_id"] == mid for s in spectra)
-    assert spectra[1]["values"]["light_channel"] == 1
+    assert [s["values"]["light_channel"] for s in spectra] == [0, 1, 2, 3, 4]
     [chl] = client.payloads("data/spectrometer/chlorophyll")
     assert chl["values"]["measurement_id"] == mid and chl["unit"]["chlorophyll"] == "RFU"
     assert chl["values"]["chlorophyll"] > 0 and chl["values"]["calibration_version"] == ""
@@ -214,7 +220,7 @@ async def test_raw_chunks_are_announced(tmp_path):
             store.wait_idle()
     await service.periodic(force=True)
     chunks = client.payloads("data/spectrometer/chunk")
-    assert sum(c["n_spectra"] for c in chunks) == 60  # 2 phases x 30 frames
+    assert sum(c["n_spectra"] for c in chunks) == 150  # 5 phases x 30 frames
     assert all(os.path.getsize(c["path"]) == c["n_spectra"] * 4096 for c in chunks)
     stats = client.payloads("data/spectrometer/stats")[-1]["values"]
     assert stats["measurements"] == 1 and stats["storage_used_bytes"] > 0
@@ -297,6 +303,55 @@ async def test_full_pipeline_against_fake_red_pitaya(tmp_path):
     finally:
         source.close()
         server.stop()
+
+
+async def test_stemlab_light_command_waits_for_matching_mqtt_ack(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPECTROMETER_LIGHT_CONTROL", "1")
+    monkeypatch.setenv("STEMLAB_FPGA_DEVICE_ID", "stemlab-1")
+    service, _ = await make_service(tmp_path)
+    sent = []
+
+    class Publisher:
+        async def publish(self, topic, payload, qos, retain):
+            sent.append((topic, json.loads(payload), qos, retain))
+
+    service.client = Publisher()
+    request = asyncio.create_task(service._set_stemlab_light(3))
+    await asyncio.sleep(0)
+
+    topic, command, qos, retain = sent[0]
+    assert topic == "actuator/stemlab-fpga/stemlab-1/light"
+    assert command["light_channel"] == 3 and qos == 1 and not retain
+    await service.handle_message(
+        "status/stemlab-fpga/stemlab-1/light",
+        {"request_id": command["request_id"], "ok": True, "light_channel": 3},
+    )
+    await request
+
+
+async def test_stemlab_light_rejection_fails_the_phase(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPECTROMETER_LIGHT_CONTROL", "1")
+    monkeypatch.setenv("STEMLAB_FPGA_DEVICE_ID", "stemlab-1")
+    service, _ = await make_service(tmp_path)
+
+    class Publisher:
+        async def publish(self, topic, payload, qos, retain):
+            self.command = json.loads(payload)
+
+    service.client = Publisher()
+    request = asyncio.create_task(service._set_stemlab_light(4))
+    await asyncio.sleep(0)
+    await service.handle_message(
+        "status/stemlab-fpga/stemlab-1/light",
+        {
+            "request_id": service.client.command["request_id"],
+            "ok": False,
+            "light_channel": 4,
+            "error": "current not configured",
+        },
+    )
+    with pytest.raises(SourceError, match="current not configured"):
+        await request
 
 
 def test_downsample():

@@ -1,0 +1,30 @@
+broker:
+  host: localhost
+  port: 1883
+  username: ""
+  password: ""
+
+publisher:
+  client_id: stemlab-fpga-demo
+  device_id: demo
+  topic_prefix: stemlab-fpga
+  publish_rate_hz: 10
+  qos: 0
+
+source:
+  type: simulated
+  n_pixels: 2048
+  line_rate_hz: 100
+
+preprocessing:
+  averaging_count: 1
+  dark_frame_path: null
+  pixel_bin: 1
+
+# Enable only after verifying the Linux I2C device for STEMlab E1 pins 9/10
+# and setting safe, measured operating currents for all four external LEDs.
+led_control:
+  enabled: false
+  i2c_device: ""
+  address: 0x2C
+  currents_ma: {}

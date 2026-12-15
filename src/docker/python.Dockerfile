@@ -36,6 +36,11 @@ WORKDIR /app/controller
 COPY common/ /app/common/
 COPY analysis/ /app/analysis/
 COPY controller/pyproject.toml controller/uv.lock /app/controller/
+
+ENV UV_HTTP_CONNECT_TIMEOUT=60 \
+    UV_HTTP_TIMEOUT=120 \
+    UV_HTTP_RETRIES=8
+
 RUN uv sync --frozen --no-install-project --no-default-groups \
       $(for g in $UV_GROUPS; do printf -- '--group %s ' "$g"; done)
 

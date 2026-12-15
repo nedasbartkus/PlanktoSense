@@ -32,6 +32,9 @@ sequence = ""                 # empty: the sequence named like the method ("both
 phases = [
   { name = "dark", role = "dark", light_channel = 0 },
   { name = "sample", role = "sample", light_channel = 1 },
+  { name = "sample_620", role = "sample", light_channel = 2 },
+  { name = "sample_645", role = "sample", light_channel = 3 },
+  { name = "sample_660", role = "sample", light_channel = 4 },
 ]
 
 [sequences.absorbance]

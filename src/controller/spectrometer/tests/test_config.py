@@ -24,8 +24,15 @@ def test_defaults():
     cfg = SpectrometerConfig()
     assert cfg.methods == ("fluorescence",)
     seq = cfg.measurement_sequence()
-    assert [p.name for p in seq.phases] == ["dark", "sample"]
-    assert seq.phases[1].light_channel == 1 and seq.phases[1].integration_time_us == 10_000
+    assert [p.name for p in seq.phases] == [
+        "dark",
+        "sample",
+        "sample_620",
+        "sample_645",
+        "sample_660",
+    ]
+    assert [p.light_channel for p in seq.phases] == [0, 1, 2, 3, 4]
+    assert all(p.integration_time_us == 10_000 for p in seq.phases)
     assert cfg.absorbance.placeholder  # placeholder coefficients by default
     assert cfg.fluorescence.excitation_reference is None
 

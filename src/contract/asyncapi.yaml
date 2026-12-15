@@ -777,9 +777,9 @@ channels:
     - compose healthcheck
   sensor_spectrometer:
     address: sensor/spectrometer
-    summary: 'Commands to spectrometer (Hamamatsu S11639-01 read out by a Red Pitaya STEMlab 125-14 over
-      TCP). Actions: start, stop, status, calibrate, get-configuration, set-configuration, measure, capture-dark,
-      capture-reference.'
+    summary: 'Commands to the Hamamatsu S11639-01 spectrometer read out by a Red Pitaya STEMlab 125-14 Gen 2.
+      The FPGA sends acquisition data over Ethernet to the Rock 5B spectrometer service. Actions: start, stop,
+      status, calibrate, get-configuration, set-configuration, measure, capture-dark, capture-reference.'
     tags:
     - name: planktosense
     messages:
