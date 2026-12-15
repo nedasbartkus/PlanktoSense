@@ -115,6 +115,8 @@ class Run:
         path.mkdir()
         self.dir = path
         self.previous = Path(previous) if previous else None
+        #: In-memory state shared by the commands of one run (e.g. the confirmed camera).
+        self.state: dict[str, Any] = {}
         self.summary: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "run": path.name,
