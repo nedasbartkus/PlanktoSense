@@ -885,38 +885,39 @@ class SegmenterProcess(multiprocessing.Process):
 
         # TODO Make this dynamic: if we change operations order and/or parameters, we need to make this evolve.
         # switch case here -nedasbartkus
-        match segmentationType:
-            case 'ML-segmentation':
-                predict.predict(path)
-            case 'classic':
-                self.__global_metadata["process_1st_operation"] = {
-                    "type": "remove_background",
-                    "parameters": {"type": "flat"},
-                }
-                self.__global_metadata["process_2nd_operation"] = {
-                    "type": "simple_threshold",
-                    "parameters": {"algorithm": "THRESH_TRIANGLE"},
-                }
-                self.__global_metadata["process_3rd_operation"] = {
-                    "type": "remove_previous_mask" if self.__remove_previous_mask else "no_op",
-                    "parameters": {},
-                }
-                self.__global_metadata["process_4th_operation"] = {
-                    "type": "erode",
-                    "parameters": {"kernel_size": 2, "kernel_shape": "rectangle"},
-                }
-                self.__global_metadata["process_5th_operation"] = {
-                    "type": "dilate",
-                    "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
-                }
-                self.__global_metadata["process_6th_operation"] = {
-                    "type": "close",
-                    "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
-                }
-                self.__global_metadata["process_7th_operation"] = {
-                    "type": "erode",
-                    "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
-                }
+
+        if segmentationType == 'ML-segmentation' or segmentationType == 'both':
+            predict.predict(path)
+        if segmentationType == 'classic' or segmentationType == 'both':
+            self.__global_metadata["process_1st_operation"] = {
+                "type": "remove_background",
+                "parameters": {"type": "flat"},
+            }
+            self.__global_metadata["process_2nd_operation"] = {
+                "type": "simple_threshold",
+                "parameters": {"algorithm": "THRESH_TRIANGLE"},
+            }
+            self.__global_metadata["process_3rd_operation"] = {
+                "type": "remove_previous_mask" if self.__remove_previous_mask else "no_op",
+                "parameters": {},
+            }
+            self.__global_metadata["process_4th_operation"] = {
+                "type": "erode",
+                "parameters": {"kernel_size": 2, "kernel_shape": "rectangle"},
+            }
+            self.__global_metadata["process_5th_operation"] = {
+                "type": "dilate",
+                "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
+            }
+            self.__global_metadata["process_6th_operation"] = {
+                "type": "close",
+                "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
+            }
+            self.__global_metadata["process_7th_operation"] = {
+                "type": "erode",
+                "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
+            }
+
 
         # Define the name of the .zip file that will contain the images and the .tsv table for EcoTaxa.
         # acq_id is built downstream of sample_id (the imager directory layout
@@ -1007,6 +1008,10 @@ class SegmenterProcess(multiprocessing.Process):
                     # generate ecotaxa output archive
                     ecotaxa_export = settings.get("ecotaxa", True)
 
+                    # set segmentation to: classic / machine learning / both
+                    # second argument is default value
+                    segmentationType = settings.get("segmentationType", "classic")
+
                     # keep debug images
                     self.__save_debug_img = settings.get("keep", True)
 
@@ -1023,11 +1028,11 @@ class SegmenterProcess(multiprocessing.Process):
                 self.segmenter_client.client.publish("status/segmenter", '{"status":"Started"}')
                 if path:
                     if recursive:
-                        self.segment_all(path, force, ecotaxa_export)
+                        self.segment_all(path, force, ecotaxa_export, segmentationType)
                     else:
-                        self.segment_list(path, force, ecotaxa_export)
+                        self.segment_list(path, force, ecotaxa_export, segmentationType)
                 else:
-                    self.segment_all(self.__img_path, force, ecotaxa_export)
+                    self.segment_all(self.__img_path, force, ecotaxa_export, segmentationType)
 
             elif last_message["action"] == "stop":
                 logger.info("The segmentation has been interrupted.")
