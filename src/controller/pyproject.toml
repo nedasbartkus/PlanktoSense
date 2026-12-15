@@ -57,6 +57,14 @@ hardware = [
     "gpiozero>=2.0.1,<3",
     "adafruit-circuitpython-mcp4725>=1.4.18",
     "pidng",
+    { include-group = "gaudi" },
+]
+# Gaudi Labs fiber spectrometer kit (USB camera, SPECTROMETER_SOURCE=gaudi): OpenCV for the V4L2
+# capture. Its own group, so a laptop can run the service against the camera without the
+# Raspberry Pi libraries: `uv run --no-default-groups --group gaudi python -m spectrometer.main`.
+# Also needs the `v4l2-ctl` program (v4l-utils) for the camera controls.
+gaudi = [
+    "opencv-python-headless>=4.10,<5",
 ]
 # Optional HDF5 spectrum store (SPECTRUM_STORE=hdf5). Not in the default groups or the mock image;
 # install with `uv sync --group hdf5` or build the image with UV_GROUPS="hdf5".
@@ -117,6 +125,9 @@ follow_imports = "silent" # required for exclude
 [[tool.mypy.overrides]]
 module = ["paho.*", "gpiozero", "planktosense_common.*", "h5py"]
 follow_untyped_imports = true
+[[tool.mypy.overrides]]
+module = ["cv2"]
+ignore_missing_imports = true
 
 [tool.poe.tasks]
 fmt = "ruff format"

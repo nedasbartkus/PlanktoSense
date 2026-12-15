@@ -30,6 +30,11 @@ RUN if [ -n "$UV_GROUPS" ]; then \
       && rm -rf /var/lib/apt/lists/*; \
     fi
 
+# v4l2-ctl: the Gaudi Labs spectrometer source (SPECTROMETER_SOURCE=gaudi) locks and reads back
+# the USB camera controls with it. Small, and needed in both the mock and the hardware image.
+RUN apt-get update && apt-get install -y --no-install-recommends v4l-utils \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app/controller
 
 # Dependencies first (cached layer), then the code.

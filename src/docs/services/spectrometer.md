@@ -31,7 +31,7 @@ At the full line rate the sensor produces about **19 MB/s. Raw frames never go o
 
 1. Frames are averaged in memory on the Rock.
 2. Averaged spectra, processed spectra and results go to files under `SPECTRA_DIR` (default `/data/spectra`, the NVMe SSD on the Rock).
-3. MQTT carries only metadata, results, stats and a small preview (at most 256 points). The broker rejects packets over 256 KiB; spectrometer payloads stay under 16 kB (tested).
+3. MQTT carries only metadata, results, stats and a small preview (at most 256 points). The broker rejects packets over 256 KiB; spectrometer payloads stay under 16 kB (tested). One exception: the Gaudi camera view on `data/spectrometer/frame` (a JPEG crop, base64) may reach 64 kB; it is only sent while a page asks for it.
 4. Raw frames are stored only if you ask for them (`SPECTRUM_STORE=...,raw`, about 69 GB/h at full rate). Each raw chunk file is announced on `data/spectrometer/chunk`, which the recorder indexes.
 
 ## Architecture
@@ -59,7 +59,7 @@ without the service stack. The controller depends on it by path, and the Docker 
 | `simulator` | `SimulatedFrameSource` | `HAL=mock` | [`simulator.py`](../../controller/spectrometer/simulator.py): dark offset, fixed-pattern / read / shot noise, 14-bit clipping, S11639 line timing, 450 nm LED leak, water Raman (≈3400 cm⁻¹ shift), chlorophyll fluorescence at 685 nm ∝ concentration, LEDs attenuated by chlorophyll absorption. Scenarios: `normal`, `saturated`, `low_signal`, `drifting_led`, `missing_dark` |
 | `redpitaya` | `RedPitayaFrameSource` | `HAL=real` | TCP client: a reader thread with reconnect + backoff, resync, CRC and length checks, counter-gap detection, a bounded queue (overflows are counted, the network is never blocked), heartbeats, dead-peer timeout. Settings are re-applied after a reconnect |
 | `replay` | `ReplayFrameSource` | | replays raw chunks (`REPLAY_PATH`). `apply_settings` seeks to the next chunk recorded with those settings, so recorded measurements re-run through the same pipeline |
-| `gaudi` | `GaudiLabsFrameSource` | | **stub** for the Gaudi Labs fiber kit (USB camera). See the TODOs in [`sources/gaudi.py`](../../controller/spectrometer/sources/gaudi.py) |
+| `gaudi` | `GaudiLabsFrameSource` | `gaudi` (OpenCV) | Gaudi Labs fiber kit (USB camera behind a grating), the **fallback** spectrometer. See [Gaudi Labs fiber kit](#gaudi-labs-fiber-kit-fallback). With `GAUDI_REPLAY` it replays a `gaudi_tests record` file instead of the camera (no OpenCV needed) |
 
 ### Who drives what
 
@@ -192,6 +192,69 @@ still requires that server and the FPGA interface.
 The PSF0 protocol for frames is specified in
 [spectrometer-protocol.md](spectrometer-protocol.md).
 
+## Gaudi Labs fiber kit (fallback)
+
+`SPECTROMETER_SOURCE=gaudi` runs the service on the Gaudi Labs kit: a USB camera behind a
+grating. `main.py` then starts `GaudiSpectrometerService`
+([`gaudi_service.py`](../../controller/spectrometer/gaudi_service.py)); the Red Pitaya path is
+unchanged.
+
+- **Source** ([`sources/gaudi.py`](../../controller/spectrometer/sources/gaudi.py)): one reader
+  thread owns the camera (V4L2 through OpenCV, opened by its `/dev/v4l/by-id/` path, format and
+  controls set and read back from `gaudi_camera_settings.json`). Each frame is flipped to
+  `orientation`, the `rows` of `channel` are summed to one full-width line (1280 pixels), and
+  raw pixels at the saturation level (235 for `Y`, 255 otherwise) inside rows × `extent` set
+  the frame's `SATURATED` flag. The camera opens on the first stream request, is released a few
+  seconds after the last one, and is reopened after an unplug (`link`: `idle`, `connecting`,
+  `connected`, `disconnected`, with `last_error` in the stats).
+- **Live view** (never stored): `start-live` streams `data/spectrometer/live` and, with
+  `frames`, `data/spectrometer/frame`. Without a keep-alive it stops after `timeout_s`. A capture
+  during the live view reads the same stream: the camera is never opened twice.
+- **Captures**: only `capture-dark` and `measure` are stored, through the ordinary stores
+  (NPZ under `spectra/`). A capture is one phase with `light_channel` 0, averaged over
+  `n_average` frames. The record holds the averaged raw counts, counts/ms, the dark used
+  (only a dark with the same exposure, rows, channel and orientation), saturation, the camera
+  settings (`metadata.gaudi`), the calibration version, `source_kind`, the UTC timestamps and an
+  optional `label`. The full-width line is stored; `extent` limits the plot, the CSV and the
+  saturation check. No chlorophyll, RFU or µg/L value is computed; the 670–700 nm band is only
+  shaded in the page.
+- **Wavelength calibration**: `calibrate` with `points`. Two points give a straight line with
+  no residual (warning: "2-point linear, no residual, ±10 nm at best"); three or more a
+  polynomial up to degree 3, lowered until it is monotonic. Saved as
+  `wavelength_gaudi-<n>pt-<UTC>.json` (never overwritten) and loaded again at start (the newest
+  in `calibration_dir`, or `WAVELENGTH_CALIBRATION`). Without one the axis is pixels.
+- **Settings**: `set-configuration` takes `gaudi_rows`, `gaudi_extent`, `gaudi_channel`,
+  `gaudi_orientation`, `integration_time_us`, `n_average`, `live_filter` (EMA 0–0.9, live view
+  only). `store-settings` persists them; `reset-settings` goes back to the defaults.
+- **LED**: none. The kit's lamp is switched by hand; the service reports
+  "manual / embedded control not connected" and `SPECTROMETER_LIGHT_CONTROL` must stay 0.
+- **Not linear**: the camera response follows roughly exposure^0.67 (see
+  [`tools/gaudi_tests`](../../tools/gaudi_tests/README.md#findings-on-our-kit)). Counts are
+  stored as measured, without linearisation; compare captures at the same exposure.
+
+The spectrometer page (`/spectrometer`) has the camera view with a draggable band and Auto set,
+the plot (pixel/nm, peaks, colour scale, crop, y max, saturation warning), the calibration panel
+(click peaks, presets), captures with CSV export, and Store settings / Reset default.
+
+Run it from `src/`, with the camera plugged in, then open http://localhost:3000/spectrometer:
+
+```sh
+just mock-gaudi    # laptop: the mock stack, spectrometer on the camera (compose.gaudi.yaml)
+just up-gaudi      # Rock: the hardware stack, spectrometer on the camera instead of the Red Pitaya (untested)
+```
+
+While working on the service or the page, run them outside Docker instead (hot reload, direct
+logs). Stop the `spectrometer` container first: the camera can only be opened once.
+
+```sh
+docker compose up -d mosquitto
+just --justfile controller/spectrometer/justfile gaudi          # or gaudi-replay: no camera needed
+cd frontend && npx vite                                         # http://localhost:3000, reloads on save
+```
+
+A black camera image (brightest pixel about 20, the black level) means no light reaches the
+camera, not a fault: check the link in the page's status pill and the fiber's light source.
+
 ## Topics
 
 | Direction | Topic | Payload |
@@ -204,6 +267,8 @@ The PSF0 protocol for frames is specified in
 | out | `data/spectrometer/chlorophyll` | envelope, one per method: `chlorophyll` (absent if it can't be computed), `relative_value`, `relative_unit`, `ok`, `flags[]`, `method`, `measurement_id`, `calibration_version`, `wavelength_cal_version`, `placeholder_coefficients`, plus diagnostics (`snr`, `peak_nm`, `absorbance_660`, …). `unit.chlorophyll` is `RFU`, `AU` or `ug/L` |
 | out | `data/spectrometer/preview` | envelope, at most 256 points: `wavelength_nm[]`, `counts[]`, `phase`. After each measurement (dark-subtracted counts/ms), and in live mode every `PREVIEW_INTERVAL` s (raw counts) |
 | out | `data/spectrometer/stats` | envelope every `STATS_INTERVAL` s: `source, link, frame_rate_hz, frames_received, frames_dropped, queue_overflows, crc_errors, resyncs, reconnects, measurements, storage_used_bytes, storage_used_fraction, storage_warning, raw_paused, …` |
+| out | `data/spectrometer/live` | Gaudi only, while the live view runs (every `live_interval_s`): `counts[]` (full width, pixel 0 = blue end, EMA-filtered if `live_filter` > 0), `full_scale`, `pixel_saturation_level`, `max_pixel`, `saturated`, `saturated_pixels`, `saturated_pct`, `rows`, `extent`, `integration_time_us`, `filter`, `measuring`, `wavelength_cal_version`. Never stored |
+| out | `data/spectrometer/frame` | Gaudi only, when `start-live` asked for `frames` (every `frame_interval_s`): `jpeg` (base64 crop of ±`frame_margin_rows` around the band), `scale`, `width`, `height`, `row0`, `frame_width`, `frame_height`, `rows`, `extent`, `orientation`, `channel`, `max_pixel`, `saturated_pct`. Up to 64 kB |
 | out | `data/spectrometer/chunk` | `{"path", "t_start", "t_end", "n_spectra"}` per raw chunk (raw storage only). Unchanged from the placeholder, so the recorder keeps working |
 | out | `health/spectrometer` (retained, Last Will) | `online` / `offline` |
 
@@ -216,13 +281,21 @@ Public spectrometer service schemas are in [`contract/schemas/`](../../contract/
 |---|---|---|
 | `start` | | run the measurement sequence immediately, then every `measure_interval` s until `stop` |
 | `stop` | | cancel any running measurement, stream off, LEDs off |
-| `measure` | `sequence`? | run one measurement now. Returns `measurement_id`, the files and the results |
+| `measure` | `sequence`?, `label`? (Gaudi) | run one measurement now. Returns `measurement_id`, the files and the results |
 | `capture-reference` | | run the `reference` sequence with **clean water** in the cell and keep it as the reference |
-| `capture-dark` | | run the `dark` sequence and keep it as the fallback dark |
+| `capture-dark` | `label`? (Gaudi) | run the `dark` sequence and keep it as the fallback dark |
 | `calibrate` | `kind` (`wavelength` \| `chlorophyll`), `path` | load and activate a calibration file. Returns the versions |
+| `calibrate` (Gaudi) | `kind: wavelength`, `points` ([[pixel, nm], …], 2–32), `source`?, `notes`? | fit, save as `wavelength_<version>.json` in `calibration_dir` and activate. Returns the version and `wavelength` (coefficients, residuals, warnings) |
 | `get-configuration` | | config, device info, source, calibration versions, reference age, stats |
 | `set-configuration` | `integration_time_us`, `n_average`, `settle_frames`, `saturation_threshold`, `saturation_policy`, `method`, `sequence`, `sequences`, `measure_interval`, `idle_mode`, `sample_interval` | change values at runtime (not persisted) |
 | `status` | | last published status |
+| `start-live` | `frames`? (bool), `timeout_s`? (1–120) | Gaudi: start the live view, or keep it alive. It stops `timeout_s` after the last `start-live` (the page re-sends it every 5 s) |
+| `stop-live` | | Gaudi: stop the live view now (the camera is released a few seconds later) |
+| `auto-band` | | Gaudi: find the brightest band in a fresh frame and use it. Returns `rows` |
+| `store-settings` | | Gaudi: write rows, extent, channel, orientation, exposure, frames averaged and live filter to `settings_file` |
+| `reset-settings` | | Gaudi: delete `settings_file` and go back to the defaults (TOML + environment) |
+| `list-measurements` | `limit`? (≤ 100, default 20) | Gaudi: newest stored captures (measurements and darks) with label, exposure, frames, saturation, dark and calibration used |
+| `export-csv` | `measurement_id`? | Gaudi: CSV of a stored capture, or of the current live spectrum without it. Returns `filename` and `csv` (the page downloads it) |
 
 By default, the Compose stack does not start spectrometer acquisitions automatically. Request one
 spectrum by sending `{"action":"measure"}` to `sensor/spectrometer`. For example, from `src/`:
@@ -249,7 +322,8 @@ unreachable) are reported in `status/spectrometer` and retried. They don't stop 
 ## Configuration
 
 Precedence: built-in defaults < TOML file (`SPECTROMETER_CONFIG`) < environment variables <
-`set-configuration`, which applies at runtime only. Every key of the TOML is documented in
+`set-configuration`, which applies at runtime only. With the Gaudi source the stored settings
+(`store-settings`, file `GAUDI_SETTINGS_FILE`) sit between the TOML file and the environment. Every key of the TOML is documented in
 [`default-configs/spectrometer.default.toml`](../../default-configs/spectrometer.default.toml).
 A test keeps that file identical to the built-in defaults. A config file only needs the keys
 you change; unknown keys are errors.
@@ -283,7 +357,14 @@ you change; unknown keys are errors.
 | `SAMPLE_INTERVAL` | `0.5` | service tick: how often it checks for due measurements |
 | `SIM_SCENARIO` / `SIM_CONCENTRATION` / `SIM_SEED` | `normal` / `5` / random | simulator |
 | `REPLAY_PATH` / `REPLAY_LOOP` | none / `1` | replay source |
-| `GAUDI_DEVICE` | `/dev/video0` | Gaudi Labs stub |
+| `GAUDI_DEVICE` | `/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0` | camera path; a by-id path, bare indexes are refused |
+| `GAUDI_ROWS` / `GAUDI_EXTENT` | `350:376` / `304:1046` | band rows and spectrum columns, `start:end` (end exclusive) |
+| `GAUDI_CHANNELS` | `Y` | `Y` (raw luma, pixels clip at 235) \| `gray` \| `R` \| `G` \| `B` \| `sum` |
+| `GAUDI_ORIENTATION` | `blue_left` | `blue_right` flips the line so pixel 0 is always the blue end |
+| `GAUDI_INTEGRATION_TIME_US` / `GAUDI_N_AVERAGE` | `50000` / `16` | exposure (100 µs steps) and frames averaged per capture |
+| `GAUDI_CAMERA_SETTINGS` | [`default-configs/gaudi_camera_settings.json`](../../default-configs/gaudi_camera_settings.json) | format and locked V4L2 controls (from `gaudi_tests`) |
+| `GAUDI_REPLAY` | none | replay a `gaudi_tests record` `.npz` instead of the camera |
+| `GAUDI_SETTINGS_FILE` / `GAUDI_CALIBRATION_DIR` | `$PLANKTOSENSE_DATA_PATH/config/spectrometer.gaudi.toml` / `…/config/calibration` | stored settings / wavelength calibrations |
 
 ## Running it
 
@@ -376,7 +457,7 @@ This needs the recorder team's decision (and a `PRAGMA user_version` migration).
 - [ ] Run `just bench-spectrometer` on the Rock 5B and record the numbers above.
 - [ ] Tune the simulator levels to real frames (so the tests stay realistic), and record a raw dataset for `replay`.
 - [ ] Cell path length; whether the fluidics can deliver clean water for `capture-reference` (pump automation).
-- [ ] Gaudi Labs kit: implement `GaudiLabsFrameSource` if it gets used.
+- [ ] Gaudi Labs kit on the Rock: `just up-gaudi` (builds the arm64 image with OpenCV), check the camera's by-id path, the frame rate and the CPU load.
 
 `TODO(chlorophyll-cal)`:
 - [ ] Dilution series with chlorophyll-a standards → `fit_chlorophyll_calibration` (per method).

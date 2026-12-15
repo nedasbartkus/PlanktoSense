@@ -163,6 +163,11 @@ override them. Re-running a test replaces its values for every later command.
 
 ## Mapping to `GaudiLabsFrameSource`
 
+The spectrometer service now runs on the kit (`SPECTROMETER_SOURCE=gaudi`, see
+[Gaudi Labs fiber kit](../../docs/services/spectrometer.md#gaudi-labs-fiber-kit-fallback)).
+It reads the same `camera_settings.json` format, and `GAUDI_REPLAY=results/<run>/recording.npz`
+replays a `record` run through the service.
+
 Where each value goes (service variables from `src/docs/services/spectrometer.md`):
 
 | Value | From | Goes to |
