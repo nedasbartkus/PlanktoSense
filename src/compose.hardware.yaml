@@ -1,5 +1,5 @@
 # Rock 5B override: real hardware drivers.
-# Set GPIO/PWM chip/channel values from the enabled Rock 5B device tree before using this file.
+# Set GPIO and UART mappings for the enabled Rock 5B device tree before using this file.
 # Do not enable privileged mode or mount all of /dev.
 
 x-real: &real
@@ -8,8 +8,6 @@ x-real: &real
   VALIDATE_OUTGOING: "0"
   MQTT_HOST: mosquitto
   TZ: UTC
-
-x-pwm-sysfs: &pwm-sysfs /sys/class/pwm:/sys/class/pwm:rw
 
 services:
   pump:
@@ -38,15 +36,16 @@ services:
   light:
     environment:
       <<: *real
-      LIGHT_PWM_FREQUENCY_HZ: ${LIGHT_PWM_FREQUENCY_HZ:?Set a CAT4109 PWM frequency}
-      LED_RED_PWM_CHIP: ${LED_RED_PWM_CHIP:?Set the red LED PWM chip}
-      LED_RED_PWM_CHANNEL: ${LED_RED_PWM_CHANNEL:?Set the red LED PWM channel}
-      LED_GREEN_PWM_CHIP: ${LED_GREEN_PWM_CHIP:?Set the green LED PWM chip}
-      LED_GREEN_PWM_CHANNEL: ${LED_GREEN_PWM_CHANNEL:?Set the green LED PWM channel}
-      LED_BLUE_PWM_CHIP: ${LED_BLUE_PWM_CHIP:?Set the blue LED PWM chip}
-      LED_BLUE_PWM_CHANNEL: ${LED_BLUE_PWM_CHANNEL:?Set the blue LED PWM channel}
-    volumes:
-      - *pwm-sysfs
+      LIGHT_SOFTWARE_PWM_HZ: ${LIGHT_SOFTWARE_PWM_HZ:-100}
+      LED_RED_GPIOCHIP: ${LED_GPIOCHIP_1:-/dev/gpiochip1}
+      LED_RED_GPIO_LINE: ${LED_RED_GPIO_LINE:-31}
+      LED_GREEN_GPIOCHIP: ${LED_GPIOCHIP_1:-/dev/gpiochip1}
+      LED_GREEN_GPIO_LINE: ${LED_GREEN_GPIO_LINE:-15}
+      LED_BLUE_GPIOCHIP: ${LED_GPIOCHIP_3:-/dev/gpiochip3}
+      LED_BLUE_GPIO_LINE: ${LED_BLUE_GPIO_LINE:-7}
+    devices:
+      - ${LED_GPIOCHIP_1:-/dev/gpiochip1}:${LED_GPIOCHIP_1:-/dev/gpiochip1}
+      - ${LED_GPIOCHIP_3:-/dev/gpiochip3}:${LED_GPIOCHIP_3:-/dev/gpiochip3}
 
   bubbler:
     environment:

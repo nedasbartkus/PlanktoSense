@@ -77,6 +77,43 @@ channels:
     x-subscribers:
     - lib/scope.js
     - imager (_PumpClient waits for Done/Interrupted)
+  actuator_env_pump:
+    address: actuator/env-pump
+    summary: Environmental pump commands.
+    tags:
+    - name: planktosense
+    messages:
+      actuator_env_pump:
+        $ref: '#/components/messages/actuator_env_pump'
+    x-publishers:
+    - new clients
+    x-subscribers:
+    - env-pump
+  status_env_pump:
+    address: status/env-pump
+    summary: Environmental pump state.
+    tags:
+    - name: planktosense
+    messages:
+      status_env_pump:
+        $ref: '#/components/messages/status_env_pump'
+    x-publishers:
+    - env-pump
+    x-subscribers:
+    - new clients
+  health_env_pump:
+    address: health/env-pump
+    summary: Environmental pump liveness. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - env-pump
+    - mosquitto (Last Will)
+    x-subscribers:
+    - compose healthcheck
   health_pump:
     address: health/pump
     summary: Liveness of pump. Retained; broker publishes 'offline' as Last Will.
@@ -1019,6 +1056,44 @@ operations:
       mqtt:
         qos: 1
         retain: true
+  env_pump_receive_actuator_env_pump:
+    action: receive
+    channel:
+      $ref: '#/channels/actuator_env_pump'
+    summary: env-pump receives actuator/env-pump
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  env_pump_send_status_env_pump:
+    action: send
+    channel:
+      $ref: '#/channels/status_env_pump'
+    summary: env-pump sends status/env-pump
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  env_pump_send_health_env_pump:
+    action: send
+    channel:
+      $ref: '#/channels/health_env_pump'
+    summary: env-pump sends health/env-pump
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
   focus_receive_actuator_focus:
     action: receive
     channel:
@@ -1922,6 +1997,43 @@ components:
       - name: interrupted
         payload:
           status: Interrupted
+    actuator_env_pump:
+      name: actuator_env_pump
+      title: actuator/env-pump command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/actuator.env-pump.json
+      examples:
+      - name: run
+        payload:
+          action: run
+          direction: cw
+          speed: 1
+      - name: timed-run
+        payload:
+          action: run
+          direction: ccw
+          speed: 0.5
+          duration: 2
+      - name: stop
+        payload:
+          action: stop
+    status_env_pump:
+      name: status_env_pump
+      title: status/env-pump
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.env-pump.json
+      examples:
+      - name: started
+        payload:
+          status: Started
+          direction: cw
+          speed: 1
+          pulse_us: 500
+      - name: done
+        payload:
+          status: Done
     health:
       name: health
       title: health/<name>
@@ -1980,6 +2092,21 @@ components:
       - name: status
         payload:
           action: status
+      - name: flash
+        payload:
+          action: flash
+          red: 1
+          green: 0.25
+          blue: 0
+          duration: 0.1
+      - name: strobe
+        payload:
+          action: strobe
+          red: 0
+          green: 0
+          blue: 1
+          on_sec: 0.1
+          off_sec: 0.1
     actuator_light:
       name: actuator_light
       title: actuator/light command (PlanktoSense alias of `light`)
@@ -1997,6 +2124,14 @@ components:
           red: 1
           green: 0
           blue: 0.25
+      - name: flash
+        payload:
+          action: flash
+          duration: 0.1
+      - name: strobe
+        payload:
+          action: strobe
+          cycles: 5
     status_light:
       name: status_light
       title: status/light (upstream)
@@ -2008,11 +2143,13 @@ components:
         payload:
           status: 'On'
           value: 0.5
+          mode: constant
       - name: 'off'
         payload:
           status: 'Off'
           value: 0
           rgb: [0, 0, 0]
+          mode: "off"
     led_operating_time:
       name: led_operating_time
       title: led-operating-time (upstream, light -> backend)

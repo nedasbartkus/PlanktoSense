@@ -16,6 +16,34 @@
         "blue": {"type": "number", "minimum": 0, "maximum": 1}
       },
       "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "required": ["action"],
+      "properties": {
+        "action": {"const": "flash"},
+        "red": {"type": "number", "minimum": 0, "maximum": 1},
+        "green": {"type": "number", "minimum": 0, "maximum": 1},
+        "blue": {"type": "number", "minimum": 0, "maximum": 1},
+        "duration": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "required": ["action"],
+      "properties": {
+        "action": {"const": "strobe"},
+        "red": {"type": "number", "minimum": 0, "maximum": 1},
+        "green": {"type": "number", "minimum": 0, "maximum": 1},
+        "blue": {"type": "number", "minimum": 0, "maximum": 1},
+        "on_sec": {"type": "number", "exclusiveMinimum": 0},
+        "off_sec": {"type": "number", "exclusiveMinimum": 0},
+        "duration": {"type": "number", "exclusiveMinimum": 0},
+        "cycles": {"type": "integer", "minimum": 1}
+      },
+      "not": {"required": ["duration", "cycles"]},
+      "additionalProperties": true
     }
   ]
 }

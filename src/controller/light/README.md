@@ -50,7 +50,18 @@ To set the RGB channels separately:
 ```
 
 Each channel is between `0` and `1`. The scalar `on` action remains supported and applies the same
-brightness to all channels. Strobing is not supported by the Linux PWM service.
+brightness to all channels.
+
+### Flash and strobe
+
+The `flash` action turns on the selected RGB color for one pulse, then turns it off. It accepts an
+optional `duration` in seconds (default `0.1`) and optional `red`, `green`, and `blue` values. If
+the color is omitted, the most recently selected color is used (white at startup).
+
+The `strobe` action repeats on/off pulses until `off` or another light action is received. It
+accepts `on_sec` and `off_sec` (both default `0.1`) and optional `duration` or `cycles` to stop
+automatically. `duration` and `cycles` cannot be combined. Both actions may also set the RGB
+values. Strobe timing uses software timers and is not synchronized to camera exposure.
 
 ### Turn the led off:
 
