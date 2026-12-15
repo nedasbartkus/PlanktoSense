@@ -1,5 +1,0 @@
-"Reference","Qty","Value","DNP","Exclude from BOM","Exclude from Board","Exclude from Simulation","Exclude from Position Files","Footprint","Datasheet"
-"J1,J2,J3,J4,J6,J7","6","Screw_Terminal_01x02","","","","","${EXCLUDE_FROM_POS_FILES}","TerminalBlock_MetzConnect:TerminalBlock_MetzConnect_Type055_RT01502HDWU_1x02_P5.00mm_Horizontal",""
-"J5","1","632722100213","","","","","${EXCLUDE_FROM_POS_FILES}","Samacsys:632722100213","https://www.we-online.com/catalog/datasheet/632722100213.pdf"
-"R5,R6","2","88.7k","","","","","${EXCLUDE_FROM_POS_FILES}","Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",""
-"U1","1","0PTF0078P","","","","","${EXCLUDE_FROM_POS_FILES}","Samacsys:0PTF0078P","https://media.digikey.com/pdf/Data%20Sheets/Littelfuse%20PDFs/PTF075_77_78.pdf"
