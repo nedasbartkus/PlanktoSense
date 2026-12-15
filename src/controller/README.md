@@ -11,6 +11,7 @@ Each feature of the hardware is controlled by a separate process. Processes comm
 * [focus](./focus)
 * [imager](./imager)
 * [light](./light)
+* [metrics](./metrics) (MQTT to Prometheus bridge for Grafana)
 * [pump](./pump)
 * [sample_pump](./sample_pump)
 

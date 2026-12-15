@@ -1,6 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-# PlanktoSense MQTT contract (AsyncAPI 3.0). Edit by hand; payload schemas live in
-# ./schemas and are validated by tests/contract/test_contract.py.
+# payload schemas are in ./schemas and are validated by tests/contract/test_contract.py
 asyncapi: 3.0.0
 info:
   title: PlanktoSense MQTT API
@@ -816,8 +814,9 @@ channels:
     - compose healthcheck
   sensor_spectrometer:
     address: sensor/spectrometer
-    summary: Commands to spectrometer. Planned hardware is a Red Pitaya STEMlab 125-14 Gen 2; its FPGA
-      sends acquisition data over Ethernet to the Rock 5B spectrometer service.
+    summary: 'Commands to the Hamamatsu S11639-01 spectrometer read out by a Red Pitaya STEMlab 125-14 Gen 2.
+      The FPGA sends acquisition data over Ethernet to the Rock 5B spectrometer service. Actions: start, stop,
+      status, calibrate, get-configuration, set-configuration, measure, capture-dark, capture-reference.'
     tags:
     - name: planktosense
     messages:
@@ -896,7 +895,8 @@ channels:
     - compose healthcheck
   data_spectrometer_chunk:
     address: data/spectrometer/chunk
-    summary: A chunk file of raw spectra was written. Bulk data stays on disk (/data/spectra/).
+    summary: A raw chunk file (uint16 LE + JSON sidecar) was written under /data/spectra/raw/. Only with raw
+      storage enabled. Bulk data stays on disk.
     tags:
     - name: planktosense
     messages:
@@ -918,6 +918,47 @@ channels:
     - spectrometer
     x-subscribers:
     - frontend (TODO)
+  data_spectrometer_spectrum:
+    address: data/spectrometer/spectrum
+    summary: An averaged spectrum (one phase of a measurement) was stored. Metadata and file paths only; the
+      spectrum stays on disk.
+    tags:
+    - name: planktosense
+    messages:
+      data_spectrometer_spectrum:
+        $ref: '#/components/messages/data_spectrometer_spectrum'
+    x-publishers:
+    - spectrometer
+    x-subscribers:
+    - recorder (measurement table)
+    - frontend (TODO)
+  data_spectrometer_chlorophyll:
+    address: data/spectrometer/chlorophyll
+    summary: Chlorophyll-a estimate per measurement and method (RFU / AU, or ug/L with a calibration), with
+      quality flags.
+    tags:
+    - name: planktosense
+    messages:
+      data_spectrometer_chlorophyll:
+        $ref: '#/components/messages/data_spectrometer_chlorophyll'
+    x-publishers:
+    - spectrometer
+    x-subscribers:
+    - recorder (measurement table)
+    - frontend (TODO)
+  data_spectrometer_stats:
+    address: data/spectrometer/stats
+    summary: Spectrometer link and storage health (frame rate, dropped frames, overflows, link state, disk use).
+    tags:
+    - name: planktosense
+    messages:
+      data_spectrometer_stats:
+        $ref: '#/components/messages/data_spectrometer_stats'
+    x-publishers:
+    - spectrometer
+    x-subscribers:
+    - recorder (measurement table)
+    - frontend (TODO)
   recorder_input:
     address: data/#
     summary: Recorder wildcard subscription (also status/#). Documented so the topic-coverage test accepts
@@ -928,6 +969,51 @@ channels:
   recorder_input_status:
     address: status/#
     summary: Recorder wildcard subscription.
+    tags:
+    - name: planktosense
+    messages: {}
+  sensor_metrics:
+    address: sensor/metrics
+    summary: Commands to the MQTT to Prometheus bridge.
+    tags:
+    - name: planktosense
+    messages:
+      sensor_metrics:
+        $ref: '#/components/messages/sensor_metrics'
+    x-publishers:
+    - frontend / scripts
+    x-subscribers:
+    - metrics
+  status_metrics:
+    address: status/metrics
+    summary: Bridge state.
+    tags:
+    - name: planktosense
+    messages:
+      status_metrics:
+        $ref: '#/components/messages/status_metrics'
+    x-publishers:
+    - metrics
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  health_metrics:
+    address: health/metrics
+    summary: Bridge liveness. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - metrics
+    - mosquitto (Last Will)
+    x-subscribers:
+    - frontend (TODO)
+    - compose healthcheck
+  metrics_health_input:
+    address: health/#
+    summary: Bridge wildcard sub to the retained liveness of all services.
     tags:
     - name: planktosense
     messages: {}
@@ -1758,6 +1844,44 @@ operations:
       mqtt:
         qos: 1
         retain: true
+  metrics_receive_sensor_metrics:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_metrics'
+    summary: metrics receives sensor/metrics
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  metrics_send_status_metrics:
+    action: send
+    channel:
+      $ref: '#/channels/status_metrics'
+    summary: metrics sends status/metrics
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  metrics_send_health_metrics:
+    action: send
+    channel:
+      $ref: '#/channels/health_metrics'
+    summary: metrics sends health/metrics
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
   spectrometer_send_data_spectrometer_chunk:
     action: send
     channel:
@@ -1774,6 +1898,39 @@ operations:
     channel:
       $ref: '#/channels/data_spectrometer_preview'
     summary: spectrometer sends data/spectrometer/preview
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  spectrometer_send_data_spectrometer_spectrum:
+    action: send
+    channel:
+      $ref: '#/channels/data_spectrometer_spectrum'
+    summary: spectrometer sends data/spectrometer/spectrum
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  spectrometer_send_data_spectrometer_chlorophyll:
+    action: send
+    channel:
+      $ref: '#/channels/data_spectrometer_chlorophyll'
+    summary: spectrometer sends data/spectrometer/chlorophyll
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  spectrometer_send_data_spectrometer_stats:
+    action: send
+    channel:
+      $ref: '#/channels/data_spectrometer_stats'
+    summary: spectrometer sends data/spectrometer/stats
     tags:
     - name: planktosense
     bindings:
@@ -2516,6 +2673,43 @@ components:
       - name: stop
         payload:
           action: stop
+      - name: measure once
+        payload:
+          action: measure
+      - name: measure with a named sequence
+        payload:
+          action: measure
+          sequence: absorbance
+      - name: capture clean-water reference
+        payload:
+          action: capture-reference
+      - name: capture dark
+        payload:
+          action: capture-dark
+      - name: set configuration
+        payload:
+          action: set-configuration
+          integration_time_us: 20000
+          n_average: 200
+          method: both
+          measure_interval: 60
+      - name: define a sequence
+        payload:
+          action: set-configuration
+          sequences:
+            quick:
+              phases:
+              - name: dark
+                role: dark
+              - name: sample
+                role: sample
+                light_channel: 1
+                n_average: 20
+      - name: load chlorophyll calibration
+        payload:
+          action: calibrate
+          kind: chlorophyll
+          path: /data/config/chl_fluorescence.json
     status_spectrometer:
       name: status_spectrometer
       title: status/spectrometer
@@ -2549,6 +2743,26 @@ components:
       - name: idle
         payload:
           status: idle
+    sensor_metrics:
+      name: sensor_metrics
+      title: sensor/metrics command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.metrics.json
+      examples:
+      - name: get-configuration
+        payload:
+          action: get-configuration
+    status_metrics:
+      name: status_metrics
+      title: status/metrics
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.metrics.json
+      examples:
+      - name: running
+        payload:
+          status: running
     data_spectrometer_chunk:
       name: data_spectrometer_chunk
       title: data/spectrometer/chunk
@@ -2587,3 +2801,135 @@ components:
             wavelength_nm: nm
             counts: counts
           seq: 3
+    data_spectrometer_spectrum:
+      name: data_spectrometer_spectrum
+      title: data/spectrometer/spectrum
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.spectrometer.spectrum.json
+      examples:
+      - name: sample phase stored
+        payload:
+          t: '2026-11-26T12:00:03.120Z'
+          values:
+            measurement_id: 20261126T120000Z-a1b2c3
+            kind: measurement
+            phase: sample
+            role: sample
+            n_averaged: 100
+            integration_time_us: 10000
+            light_channel: 1
+            settings_id: 42
+            t_start: '2026-11-26T12:00:02.100Z'
+            t_end: '2026-11-26T12:00:03.100Z'
+            saturated_frames: 0
+            dropped_frames: 0
+            paths:
+            - /data/spectra/measurements/2026-11-26/20261126T120000Z-a1b2c3.npz
+            wavelength_cal_version: sim-linear-200-1000-v1
+          unit:
+            integration_time_us: us
+          seq: 7
+    data_spectrometer_chlorophyll:
+      name: data_spectrometer_chlorophyll
+      title: data/spectrometer/chlorophyll
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.spectrometer.chlorophyll.json
+      examples:
+      - name: fluorescence, uncalibrated
+        payload:
+          t: '2026-11-26T12:00:03.200Z'
+          values:
+            chlorophyll: 3412.7
+            relative_value: 3412.7
+            relative_unit: RFU
+            ok: true
+            flags:
+            - UNCALIBRATED
+            method: fluorescence
+            measurement_id: 20261126T120000Z-a1b2c3
+            calibration_version: ''
+            wavelength_cal_version: sim-linear-200-1000-v1
+            placeholder_coefficients: false
+            snr: 412.5
+            peak_nm: 684.9
+          unit:
+            chlorophyll: RFU
+            relative_value: RFU
+            peak_nm: nm
+          seq: 3
+      - name: fluorescence, calibrated
+        payload:
+          t: '2026-11-26T12:00:03.200Z'
+          values:
+            chlorophyll: 4.92
+            relative_value: 3412.7
+            relative_unit: RFU
+            ok: true
+            flags: []
+            method: fluorescence
+            measurement_id: 20261126T120000Z-a1b2c3
+            calibration_version: fluo-2026-12-01
+            wavelength_cal_version: s11639-2026-12-01
+            placeholder_coefficients: false
+            snr: 412.5
+            peak_nm: 684.9
+          unit:
+            chlorophyll: ug/L
+            relative_value: RFU
+            peak_nm: nm
+          seq: 4
+      - name: absorbance without reference
+        payload:
+          t: '2026-11-26T12:00:05.000Z'
+          values:
+            ok: false
+            flags:
+            - NO_REFERENCE
+            - PLACEHOLDER_COEFFICIENTS
+            - UNCALIBRATED
+            method: absorbance
+            measurement_id: 20261126T120004Z-d4e5f6
+            relative_unit: AU
+            calibration_version: ''
+            wavelength_cal_version: sim-linear-200-1000-v1
+            placeholder_coefficients: true
+          unit:
+            chlorophyll: AU
+          seq: 5
+    data_spectrometer_stats:
+      name: data_spectrometer_stats
+      title: data/spectrometer/stats
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.spectrometer.stats.json
+      examples:
+      - name: connected
+        payload:
+          t: '2026-11-26T12:00:05.000Z'
+          values:
+            source: redpitaya
+            link: connected
+            frame_rate_hz: 4671.8
+            frames_received: 1203344
+            frames_dropped: 12
+            queue_overflows: 0
+            crc_errors: 1
+            resyncs: 1
+            malformed: 0
+            unknown_messages: 0
+            reconnects: 0
+            measurements: 18
+            last_measurement_id: 20261126T120000Z-a1b2c3
+            raw_chunks_dropped: 0
+            storage_used_bytes: 1234567890
+            storage_used_fraction: 0.023
+            storage_free_bytes: 400000000000
+            storage_warning: false
+            raw_paused: false
+          unit:
+            frame_rate_hz: Hz
+            storage_used_bytes: B
+            storage_free_bytes: B
+          seq: 120

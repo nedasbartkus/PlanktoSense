@@ -20,3 +20,11 @@ preprocessing:
   averaging_count: 1
   dark_frame_path: null
   pixel_bin: 1
+
+# Enable only after verifying the Linux I2C device for STEMlab E1 pins 9/10
+# and setting safe, measured operating currents for all four external LEDs.
+led_control:
+  enabled: false
+  i2c_device: ""
+  address: 0x2C
+  currents_ma: {}

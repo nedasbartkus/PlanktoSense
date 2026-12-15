@@ -49,6 +49,79 @@ format.
 Paho MQTT 1.6.1 is pinned; the publisher and example subscriber select Paho's
 version-1 callback API when running on Paho 2.x.
 
+## Optional LP5814 LED control
+
+The STEMlab app can also receive Rock commands for its LP5814 spectroscopy
+driver. It subscribes to
+`actuator/stemlab-fpga/<device_id>/light` and publishes a QoS 1 acknowledgement
+to `status/stemlab-fpga/<device_id>/light`. The request uses logical channel
+0–4: 0 is off and 1–4 map to LP5814 OUT0–OUT3 (schematic terminals J13, J12,
+J11 and J10). Switching always turns all outputs off before enabling one
+channel. Camera LEDs remain controlled independently by the Rock.
+
+To enable it, first verify the Linux I2C device for STEMlab E1 pins 9/10, then
+set `led_control.enabled`, that device path, and the LP5814 address in
+`config.yaml`. `currents_ma` must contain safe, measured operating currents
+for all four installed LEDs; the driver intentionally has no guessed current
+defaults. Until configured, LED control is disabled. Configure the STEMlab
+broker host to the Rock's MQTT address and make `publisher.device_id` match
+`STEMLAB_FPGA_DEVICE_ID` on the Rock. The Rock waits for each acknowledgement
+before acquisition settings are applied and fails the phase on a rejection or
+timeout.
+
+## Future measurement-session support
+
+The desired behavior is for the Rock to request one measurement session, then
+for the STEMlab to own the LED sequence and acquisition. The STEMlab would
+publish the resulting data to the Rock; when the Rock requests the session to
+stop, the STEMlab would finish publishing data captured up to that point,
+turn all LEDs off, and report that the session is complete.
+
+This is a high-level target only. MQTT topic names and message formats have not
+been designed. Work still needed:
+
+- Implement and verify the real STEMlab spectrometer/FPGA trigger and data
+  interface; the current source is simulated.
+- Design the session-control and data-transfer protocol, including data
+  association with a measurement and LED/channel and delivery completion.
+- Implement STEMlab sequence, stop/drain behavior and safe LED shutdown, plus
+  the Rock-side session receiver and data storage.
+- Test the complete workflow and failure cases with the actual hardware.
+
+Until then, LED selection uses individual MQTT channel commands; the STEMlab
+does not run an autonomous measurement session or acquire real spectra.
+
+## Create the board-local configuration
+
+`config.example.yaml` is tracked, but `config.yaml` is local and is not included
+in Git pushes or deployments. On the STEMlab, create it from the example and
+edit it:
+
+```sh
+# Git checkout:
+cd /opt/PlanktoSense/stemlab-fpga/rp
+# For an scp deployment instead, use: cd /opt/stemlab-fpga/rp
+cp config.example.yaml config.yaml
+nano config.yaml
+```
+
+In `config.yaml`, set `broker.host` to the Rock's address on the STEMlab link
+(the reference setup uses `10.42.0.1`). Keep `publisher.device_id` and
+`publisher.topic_prefix` consistent with the Rock configuration (the examples
+use `demo` and `stemlab-fpga`). For an LED-only test, use
+`source.type: simulated`; this sends simulated frames, not spectra from the
+instrument.
+
+For LP5814 control, configure `led_control.enabled: true`,
+`led_control.i2c_device` to the verified bus for E1 pins 9/10, and
+`led_control.address: 0x2C`. Set `led_control.currents_ma` to a numeric current
+in mA for each logical channel 1–4, using the LED's recommended continuous
+operating current and hardware validation. Values must be positive and no
+greater than 51 mA. Do not guess currents or use an absolute-maximum or
+pulsed-current rating as the operating value. The example configuration leaves
+LED control disabled until these values are supplied. Keep `config.yaml` and
+credentials out of commits.
+
 ## Folder map
 
 - `docs/` — architecture, FPGA/electronics interface checklist and deployment.
@@ -128,6 +201,7 @@ Replug the cable, wait about 30 seconds, then check:
 # Rock
 networkctl status enP4p65s0   # shows 10.42.0.1 and the offered lease
 ssh root@10.42.0.104
+root
 ```
 
 After reflashing, SSH may report a changed host key. Remove the old one with
@@ -154,9 +228,9 @@ around slow connections to `pypi.org` (see Troubleshooting).
 # Rock
 docker run --rm --network host --add-host pypi.org:151.101.128.223 \
   -v /tmp/wheels:/w ghcr.io/astral-sh/uv:python3.13-bookworm-slim \
-  pip wheel --no-deps -w /w paho-mqtt==1.6.1
+  pip wheel --no-deps -w /w paho-mqtt==1.6.1 smbus2==0.5.0
 
-scp /tmp/wheels/paho_mqtt-1.6.1-*.whl root@10.42.0.104:/root/
+scp /tmp/wheels/paho_mqtt-1.6.1-*.whl /tmp/wheels/smbus2-0.5.0-*.whl root@10.42.0.104:/root/
 ```
 
 ```sh
@@ -164,12 +238,13 @@ scp /tmp/wheels/paho_mqtt-1.6.1-*.whl root@10.42.0.104:/root/
 cd /opt/stemlab-fpga/rp
 python3 -m venv --system-site-packages .venv
 . .venv/bin/activate
-pip install --no-index /root/paho_mqtt-1.6.1-*.whl
+pip install --no-index /root/paho_mqtt-1.6.1-*.whl /root/smbus2-0.5.0-*.whl
 ```
 
-If the app reports another missing module, check `requirements.txt` and copy
-that package over too. Compiled packages such as NumPy must match the board's
-Python version and ARM architecture (`python3 --version; uname -m`).
+`smbus2` is only used when LP5814 control is enabled. If the app reports another
+missing module, check `requirements.txt` and copy that package over too.
+Compiled packages such as NumPy must match the board's Python version and ARM
+architecture (`python3 --version; uname -m`).
 
 ### 5. Subscribe on the Rock
 

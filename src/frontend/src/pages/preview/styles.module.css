@@ -1,43 +1,493 @@
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
+.previewPage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, min(34vw, 25.125rem));
+  grid-template-rows: auto;
+  column-gap: clamp(1rem, 3vw, 3rem);
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0 15px 0 28px;
+  background: #fff;
+  color: #242424;
+  font-family: Roboto, Arial, sans-serif;
 }
 
-:global(#root) {
-  margin: 0;
-  max-width: initial;
+.leftColumn {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.steps {
   display: flex;
-  justify-content: center;
-  height: 100%;
+  width: calc(100% + 28px);
+  height: 36px;
+  align-items: center;
+  gap: 10px;
+  margin-left: -28px;
+  padding: 0 24px;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.12);
 }
 
-.button_capture {
+.steps button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8a8a8a;
+  font-size: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.steps button:disabled {
+  opacity: 1;
+}
+
+.steps button span {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e0e0e0;
+  color: #fff;
+  font-size: 13px;
+}
+
+.steps .activeStep {
+  color: #242424;
+}
+
+.steps .activeStep span {
+  background: #1976d2;
+}
+
+.stepLine {
+  height: 1px;
+  flex: 1 1 20px;
+  background: #d7d7d7;
+}
+
+.imageWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.368fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 21px;
+  padding-top: 19px;
+}
+
+.primaryView {
+  position: relative;
+  min-width: 0;
+}
+
+.primaryView :global(.stage) {
+  height: min(591px, calc(100vh - 129px));
+  min-height: 320px;
+  max-height: 591px;
+  border: 0;
+  border-radius: 0;
+  background: #e7f1fb;
+}
+
+.roiSelection {
   position: absolute;
-  bottom: 0;
-  z-index: 9;
-  right: 0;
-  width: var(--zoomist-zoomer-button-size);
-  height: var(--zoomist-zoomer-button-size);
-  border: none;
-  background-color: var(--zoomist-zoomer-button-color);
-  cursor: pointer;
+  top: 29%;
+  left: 37.5%;
+  z-index: 8;
+  width: 29%;
+  height: 29%;
+  border: 2px solid #111;
+  background: rgba(255, 255, 255, 0.55);
+  pointer-events: none;
 }
 
-.button_capture:hover {
-  background-color: var(--zoomist-zoomer-button-color-hover);
+.deviceStatus {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  margin: 0;
+  padding: 0.25rem 0.45rem;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #52616b;
+  font-size: 0.68rem;
 }
 
-.button_capture svg {
-  fill: var(--zoomist-zoomer-icon-color);
+.detailView {
+  width: 100%;
+  height: auto;
+  max-height: min(65vh, 437px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  margin: 0;
+  border: 2px solid #111;
+  background: #e7f1fb;
+}
+
+.detailView img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 54% 48%;
 }
 
 .controls {
-  position: fixed;
-  top: 0;
-  left: 0;
-  padding: 8px;
-  z-index: 9;
-  background-color: rgba(255, 255, 255, 0.8);
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.controlCard {
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 9px 5px 7px;
+  border: 1px solid #111;
+  border-radius: 4px;
+  background: #f7fbff;
+  box-shadow: 0 3px 4px rgba(0, 0, 0, 0.18);
+}
+
+.pumpCard {
+  min-height: 270px;
+}
+
+.focusCard {
+  min-height: 187px;
+}
+
+.lightCard {
+  min-height: 99px;
+}
+
+.controlCard h2 {
+  margin: 0 0 8px 10px;
+  color: #0a6eca;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.rangeRow {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, auto) minmax(2.5rem, 1fr) minmax(5rem, 7rem) 1.5rem;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+}
+
+.rangeRow label {
+  margin: 0;
+  color: #0a6eca;
+  font-size: 16px;
+}
+
+.rangeRow input[type="range"] {
+  height: 16px;
+  margin: 0;
+  accent-color: #0a6eca;
+}
+
+.valueBox {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #aaa;
+  border-radius: 5px;
+  background: #fff;
+  color: #333;
+  font-size: 13px;
+}
+
+.valueBox small {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.infoButton {
+  display: grid;
+  width: 21px;
+  height: 21px;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 2px solid #68737d;
+  border-radius: 50%;
+  background: transparent;
+  color: #52616b;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.presetGroup,
+.directionGroup,
+.lightToggle {
+  display: flex;
+  overflow: hidden;
+  height: 39px;
+  border: 1px solid #0a6eca;
+  border-radius: 5px;
+}
+
+.presetGroup {
+  margin: 5px 0 6px;
+}
+
+.presetGroup button,
+.directionGroup button,
+.lightToggle button {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0.25rem;
+  border: 0;
+  border-right: 1px solid #0a6eca;
+  border-radius: 0;
+  background: #fff;
+  color: #0a6eca;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.presetGroup button:last-child,
+.directionGroup button:last-child,
+.lightToggle button:last-child {
+  border-right: 0;
+}
+
+.presetGroup button:hover,
+.directionGroup button:hover,
+.lightToggle button:hover {
+  background: #e7f1fb;
+}
+
+.presetGroup button.selected,
+.directionGroup button.selected,
+.lightToggle button.selected {
+  background: #0a6eca;
+  color: #fff;
+}
+
+.directionGroup {
+  height: 39px;
+}
+
+.directionGroup button {
+  font-size: 13px;
+}
+
+.pumpCard .directionGroup {
+  margin-top: 6px;
+}
+
+.lightCard h2 {
+  margin-bottom: 14px;
+}
+
+.lightToggle button {
+  font-size: 14px;
+}
+
+.controlFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 10px;
+  padding: 0 5px 0 2px;
+}
+
+.controlFooter span {
+  color: #0a6eca;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.controlFooter a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px;
+  border-radius: 8px;
+  background: #0a6eca;
+  color: #fff;
+  font-size: 16px;
+  text-decoration: none;
+}
+
+.controlFooter a:hover,
+.controlFooter a:focus-visible {
+  background: #07599f;
+  color: #fff;
+}
+
+.advancedControls {
+  position: relative;
+  align-self: flex-end;
+  margin-top: -0.5rem;
+  color: #52616b;
+  font-size: 0.75rem;
+}
+
+.advancedControls summary {
+  cursor: pointer;
+  color: #0a6eca;
+}
+
+.advancedControls label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.3rem 0;
+}
+
+.advancedControls input {
+  margin: 0;
+}
+
+.advancedControls small {
+  color: #68737d;
+}
+
+@media (max-width: 1100px) {
+  .previewPage {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 38%);
+    column-gap: 24px;
+    padding-right: 12px;
+    padding-left: 20px;
+  }
+
+  .steps {
+    width: calc(100% + 20px);
+    margin-left: -20px;
+    padding: 0 16px;
+  }
+
+  .steps button {
+    gap: 5px;
+    font-size: 14px;
+  }
+
+  .imageWorkspace {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .rangeRow {
+    grid-template-columns: 75px minmax(35px, 1fr) 90px 24px;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 800px) {
+  .previewPage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    row-gap: 0;
+    padding: 0 14px 20px;
+  }
+
+  .leftColumn {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .steps {
+    width: 100%;
+    height: 42px;
+    margin: 0;
+    padding: 0 0.5rem;
+  }
+
+  .steps button {
+    font-size: 13px;
+  }
+
+  .imageWorkspace {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    padding-top: 12px;
+  }
+
+  .primaryView :global(.stage) {
+    height: min(60vh, 500px);
+    min-height: 320px;
+  }
+
+  .detailView {
+    height: min(48vh, 410px);
+  }
+
+  .controls {
+    grid-column: 1;
+    grid-row: 2;
+    margin-top: 1rem;
+  }
+
+  .pumpCard,
+  .focusCard,
+  .lightCard {
+    padding: 12px;
+  }
+
+  .controlCard h2 {
+    margin-left: 0;
+  }
+
+  .controlFooter {
+    margin-top: 0.5rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .imageWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .primaryView :global(.stage) {
+    height: min(58vh, 430px);
+    min-height: 270px;
+  }
+
+  .detailView {
+    height: min(52vw, 260px);
+  }
+
+  .rangeRow {
+    grid-template-columns: 74px minmax(40px, 1fr) 90px 24px;
+  }
+
+  .controlFooter span {
+    font-size: 12px;
+  }
+
+  .controlFooter a {
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
 }

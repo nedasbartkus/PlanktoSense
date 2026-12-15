@@ -43,8 +43,9 @@ Upstream Python controllers replied with the bare object; `request()` accepts bo
 ## Bulk data
 
 The spectrometer produces about **19 MB/s. That must never go over MQTT.**
-- It writes chunk files to `/data/spectra/` and publishes only `data/spectrometer/chunk` (`{"path", "t_start", "t_end", "n_spectra"}`).
-- It also publishes a downsampled `data/spectrometer/preview` at low rate.
+- Frames are averaged on the Rock. Averaged spectra go to files under `/data/spectra/` and are announced on `data/spectrometer/spectrum` (metadata and paths only). Chlorophyll results go on `data/spectrometer/chlorophyll`.
+- Raw frames are optional (`SPECTRUM_STORE=...,raw`). Each raw chunk file is announced on `data/spectrometer/chunk` (`{"path", "t_start", "t_end", "n_spectra"}`).
+- It also publishes a downsampled `data/spectrometer/preview` (≤ 256 points) at low rate, plus link and storage health on `data/spectrometer/stats`.
 - Images (imager), objects (segmenter) and the database (recorder) also live on `/data`. MQTT only carries paths.
 - The broker rejects packets over 256 KiB.
 

@@ -1,0 +1,81 @@
+# Spectrometer data flow: FPGA capture → outputs (PlanktoSense)
+# Averaging decision: across-frame averaging on the Rock 5B (option C, 2026-11-25)
+# NOTE: diagram code is AI-generated; the contents are human-architected and checked.
+
+direction: down
+
+rp: "Red Pitaya STEMlab 125-14" {
+  fpga: "FPGA capture unit" {
+    clk: "Sensor clock + start pulse\n(to S11639 via level shifter)"
+    adc: "ADC sampling\n14-bit, 125 MS/s"
+    pix: "Per-pixel sample averaging\n~12.5 samples → 1 value"
+    frame: "Frame assembly\npixel counter 0–2047"
+    clk -> adc: "pixel-synced"
+    adc -> pix
+    pix -> frame
+  }
+
+  ram: "RAM ring buffer (DMA)" {shape: queue}
+
+  srv: "Acquisition server (ARM, Linux)" {
+    hdr: "Add header\nsync word, frame counter,\ntimestamp, settings"
+    send: "Stream frames (TCP)"
+    cmd: "Command handler"
+    hdr -> send
+  }
+
+  fpga.frame -> ram: "frames (2048 × uint16)"
+  ram -> srv.hdr
+  srv.cmd -> fpga: "integration time, LED,\nstart/stop"
+}
+
+rock: "Rock 5B (Docker services)" {
+  client: "Acquisition client (#7)" {
+    rx: "Receive + resync\n(find sync word)"
+    val: "Validate\nlength, frame-counter gaps"
+    dec: "Decode\nbytes → numpy (N × 2048)"
+    tx: "Command sender"
+    rx -> val -> dec
+  }
+
+  ctrl: "Measurement controller\nsequence: dark → sample → blank\ntags frames with phase + settings"
+  avg: "Frame averager\ngroup by phase + settings\nN frames → 1 spectrum\nsaturation check on raw"
+  proc: "Processing pipeline (#1)\ndark subtraction → wavelength cal\n→ normalise → blank subtraction"
+  chl: "Chlorophyll estimator (#1)\n685 nm band integral → RFU → µg/L\nquality flags"
+  cal: "Calibration store\n(versioned files)" {shape: cylinder}
+  store: "Storage\nspectra, dark/blank, results,\nmetadata (HDF5/Parquet)" {shape: cylinder}
+  mqtt: "MQTT broker + spectrometer topics\nresults, status, commands" {shape: queue}
+
+  client.dec -> avg: "raw frames"
+  ctrl -> avg: "phase + settings tags"
+  avg -> proc: "averaged spectra"
+  avg -> store: "averaged spectra + dark/blank"
+  cal -> proc: "pixel → nm"
+  cal -> chl: "RFU → µg/L"
+  proc -> chl: "clean spectrum"
+  chl -> store: "results"
+  chl -> mqtt: "results + flags"
+  client.val -> mqtt: "health: dropped frames, link status"
+  mqtt -> ctrl: "commands"
+  ctrl -> client.tx: "settings, start/stop"
+}
+
+out: "Outputs" {
+  ui: "UI / dashboard\nlive spectrum, chl value"
+  sub: "Other services\n(MQTT subscribers)"
+  files: "Data export\n(files, EcoTaxa metadata)"
+}
+
+rp.srv.send -> rock.client.rx: "Ethernet (Gigabit)\n~19 MB/s raw frames"
+rock.client.tx -> rp.srv.cmd: "commands (TCP)"
+rock.mqtt -> out.ui
+rock.mqtt -> out.sub
+rock.store -> out.files
+out.ui -> rock.mqtt: "user controls"
+
+# control paths (dashed) vs data paths (solid)
+(rock.client.tx -> rp.srv.cmd)[0].style.stroke-dash: 4
+(rp.srv.cmd -> rp.fpga)[0].style.stroke-dash: 4
+(out.ui -> rock.mqtt)[0].style.stroke-dash: 4
+(rock.mqtt -> rock.ctrl)[0].style.stroke-dash: 4
+(rock.ctrl -> rock.client.tx)[0].style.stroke-dash: 4

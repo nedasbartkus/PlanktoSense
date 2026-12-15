@@ -17,3 +17,9 @@ test:
 dev:
     -sudo systemctl stop planktoscope-org.backend
     node --watch src/service.js
+
+# Hardware-free host backend for `just mock` / local development.
+dev-mock:
+    PLANKTOSCOPE_MOCK=1 \
+    PLANKTOSCOPE_BACKEND_PORT=4000 \
+    node --watch src/service.js

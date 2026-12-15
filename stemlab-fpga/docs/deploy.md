@@ -39,7 +39,8 @@ python3 --version
 ```
 
 The application pins `paho-mqtt==1.6.1` and supports the Paho 2.x callback
-API compatibility mode as well. NumPy and PyYAML have compatibility ranges,
+API compatibility mode as well. `smbus2` is used only when LP5814 LED control
+is enabled. NumPy and PyYAML have compatibility ranges,
 not board-verified binary wheels. On 32-bit ARM, a suitable NumPy wheel may not
 be available from PyPI. Prefer a compatible distribution package such as
 `python3-numpy` when available, and create the venv with system packages
@@ -59,6 +60,14 @@ in the ignored `config.yaml` or through `STEMLAB_FPGA_*` variables. Check that
 the selected NumPy version imports inside the venv before starting the service.
 No install or wheel compatibility has been verified on a STEMlab board in this
 repository.
+
+For LP5814 control, also set `led_control.enabled: true`, the verified I2C
+device path, address `0x2C`, and safe operating currents for all four LEDs in
+`config.yaml`. E1 pins 9/10 identify the I2C signals, but the Linux `/dev/i2c-*`
+mapping still needs to be verified on the board. Ensure the service account
+has permission to open that device. Point `broker.host` at the Rock's MQTT
+address, and use the same device ID as `STEMLAB_FPGA_DEVICE_ID` in the Rock
+spectrometer container. Do not enable the driver with guessed LED currents.
 
 Environment overrides are `STEMLAB_FPGA_BROKER_HOST`, `BROKER_PORT`,
 `BROKER_USERNAME`, `BROKER_PASSWORD`, `CLIENT_ID`, `DEVICE_ID`, `TOPIC_PREFIX`,

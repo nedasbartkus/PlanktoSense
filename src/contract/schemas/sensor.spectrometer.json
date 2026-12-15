@@ -2,5 +2,165 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://planktosense.local/schemas/sensor.spectrometer.json",
   "title": "sensor/spectrometer command",
-  "$ref": "_defs.json#/$defs/sensorCommand"
+  "description": "Commands to the spectrometer service. Parameters are top-level keys (like every sensor/<name> command). Unknown keys are rejected.",
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "start",
+        "stop",
+        "status",
+        "calibrate",
+        "get-configuration",
+        "set-configuration",
+        "measure",
+        "capture-dark",
+        "capture-reference"
+      ]
+    },
+    "sample_interval": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "set-configuration: service tick in s (how often it checks for due measurements and publishes stats)."
+    },
+    "integration_time_us": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "set-configuration: integration time applied to every phase of every sequence."
+    },
+    "n_average": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "set-configuration: frames averaged per phase."
+    },
+    "settle_frames": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "saturation_threshold": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "saturation_policy": {
+      "enum": [
+        "flag",
+        "drop"
+      ]
+    },
+    "method": {
+      "enum": [
+        "fluorescence",
+        "absorbance",
+        "both"
+      ]
+    },
+    "measure_interval": {
+      "type": "number",
+      "minimum": 0,
+      "description": "set-configuration: s between measurement starts while running (0 = back to back)."
+    },
+    "idle_mode": {
+      "enum": [
+        "off",
+        "live"
+      ],
+      "description": "set-configuration: between measurements, LEDs off (off) or live preview (live)."
+    },
+    "sequence": {
+      "type": "string",
+      "minLength": 1,
+      "description": "measure / set-configuration: name of a configured sequence to use."
+    },
+    "sequences": {
+      "type": "object",
+      "description": "set-configuration: define or replace sequences by name.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "phases"
+        ],
+        "properties": {
+          "phases": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/$defs/phase"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "kind": {
+      "enum": [
+        "wavelength",
+        "chlorophyll"
+      ],
+      "description": "calibrate: which calibration file to load."
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "calibrate: calibration JSON file on the Rock (e.g. /data/config/chl_fluorescence.json)."
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "calibrate"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "kind",
+          "path"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "phase": {
+      "type": "object",
+      "required": [
+        "name",
+        "role"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "role": {
+          "enum": [
+            "dark",
+            "sample",
+            "reference"
+          ]
+        },
+        "integration_time_us": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "light_channel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "n_average": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  }
 }

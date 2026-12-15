@@ -21,6 +21,9 @@ dependencies = [
     "pillow>=12.0.0",
     # PlanktoSense shared MQTT base class / HAL helpers (../common)
     "planktosense-common",
+    # PlanktoSense spectrum processing + chlorophyll estimation (../analysis)
+    "planktosense-analysis",
+    "numpy>=2.3,<3",
 ]
 
 [project.urls]
@@ -44,6 +47,11 @@ hardware = [
     "pyserial>=3.5,<4",
     "python-periphery>=2.4,<3",
 ]
+# Optional HDF5 spectrum store (SPECTRUM_STORE=hdf5). Not in the default groups or the mock image;
+# install with `uv sync --group hdf5` or build the image with UV_GROUPS="hdf5".
+hdf5 = [
+    "h5py>=3.12,<4",
+]
 
 [tool.uv]
 package = false
@@ -51,6 +59,7 @@ default-groups = ["dev", "hardware"]
 
 [tool.uv.sources]
 planktosense-common = { path = "../common", editable = true }
+planktosense-analysis = { path = "../analysis", editable = true }
 
 [build-system]
 requires = ["hatchling"]
@@ -95,7 +104,7 @@ exclude = [
 ]
 follow_imports = "silent" # required for exclude
 [[tool.mypy.overrides]]
-module = ["paho.*", "gpiozero", "planktosense_common.*"]
+module = ["paho.*", "gpiozero", "planktosense_common.*", "h5py"]
 follow_untyped_imports = true
 
 [tool.poe.tasks]

@@ -8,7 +8,7 @@ No other service may write to the database. Services publish on MQTT, and the re
 
 | Direction | Topic | Payload |
 |---|---|---|
-| in | `data/#` | data envelopes go to `measurement`; `data/spectrometer/chunk` goes to `spectrum_chunk` |
+| in | `data/#` | data envelopes go to `measurement` (including `data/spectrometer/spectrum`, `…/chlorophyll`, `…/stats`); `data/spectrometer/chunk` goes to `spectrum_chunk`. Dedicated spectrometer tables are proposed in [spectrometer.md](./spectrometer.md#recorder-proposed-schema-change-not-applied) |
 | in | `status/#` | upstream and new statuses go to `status_event` (its own status is ignored) |
 | in | `sensor/recorder` | `start` / `stop` (resume / pause recording), `get-configuration` (path + counters), `status` |
 | out | `status/recorder` (retained) | `running` while recording, `idle` when paused |

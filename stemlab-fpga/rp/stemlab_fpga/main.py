@@ -12,6 +12,7 @@ import numpy as np
 
 from .config import load_config
 from .frame_source import HardwareSource, SimulatedSource
+from .led_control import LP5814, i2c_bus_number
 from .preprocess import average_frames, bin_pixels, subtract_dark
 from .publisher import MqttPublisher
 
@@ -52,19 +53,33 @@ def run(config: Dict[str, Any]) -> None:
     source = _create_source(config)
     publisher_config = dict(config["publisher"])
     publisher_config.update(config["broker"])
-    publisher = MqttPublisher(publisher_config)
-    processing_config = config["preprocessing"]
-    dark_frame = _load_dark_frame(
-        processing_config["dark_frame_path"], config["source"]["n_pixels"]
-    )
-    average_count = processing_config["averaging_count"]
-    pixel_bin = processing_config["pixel_bin"]
-    publish_interval = 1.0 / publisher_config["publish_rate_hz"]
-    sequence = 0
-    last_publish_at = None
+    led_controller = None
+    led_bus = None
+    publisher = None
     source_opened = False
 
     try:
+        if config["led_control"]["enabled"]:
+            from smbus2 import SMBus
+
+            led_bus = SMBus(i2c_bus_number(config["led_control"]["i2c_device"]))
+            led_controller = LP5814(
+                led_bus,
+                config["led_control"]["currents_ma"],
+                address=config["led_control"]["address"],
+            )
+            led_controller.initialize()
+        publisher = MqttPublisher(publisher_config, light_controller=led_controller)
+        processing_config = config["preprocessing"]
+        dark_frame = _load_dark_frame(
+            processing_config["dark_frame_path"], config["source"]["n_pixels"]
+        )
+        average_count = processing_config["averaging_count"]
+        pixel_bin = processing_config["pixel_bin"]
+        publish_interval = 1.0 / publisher_config["publish_rate_hz"]
+        sequence = 0
+        last_publish_at = None
+
         source.open()
         source_opened = True
         publisher.start(publisher_config["host"], publisher_config["port"])
@@ -104,10 +119,19 @@ def run(config: Dict[str, Any]) -> None:
             last_publish_at = time.monotonic()
     finally:
         try:
-            publisher.close()
+            try:
+                if publisher is not None:
+                    publisher.close()
+            finally:
+                if led_controller is not None:
+                    led_controller.close()
         finally:
-            if source_opened:
-                source.close()
+            try:
+                if led_bus is not None:
+                    led_bus.close()
+            finally:
+                if source_opened:
+                    source.close()
 
 
 def main() -> None:

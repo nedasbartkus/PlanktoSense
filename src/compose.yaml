@@ -130,9 +130,16 @@ services:
     command: ["python", "-m", "optical.main"]
     healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "optical"] }
 
+  # Hamamatsu S11639-01 via Red Pitaya; mock: in-process simulator (SPECTROMETER_SOURCE=simulator).
+  # Full TCP path against a fake Red Pitaya: add -f compose.fake-hw.yaml (`just fake-hw`).
   spectrometer:
     <<: *python-service
     command: ["python", "-m", "spectrometer.main"]
+    environment:
+      <<: *python-env
+      AUTOSTART: "0"              # measurements are requested on demand
+      SPECTRUM_STORE: "npz,raw"   # raw chunks too, so data/spectrometer/chunk shows up
+      RETENTION_MAX_GB: "1"       # keep a laptop disk safe
     healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "spectrometer"] }
 
   classifier:
@@ -145,29 +152,81 @@ services:
     command: ["python", "-m", "recorder.main"]
     healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "recorder"] }
 
-  # ---------------------------------------------- Node services (upstream, not wired yet)
-  # TODO(frontend): frontend technology is not decided. Upstream runs these with systemd
-  # (backend/, frontend/, node-red/). Note lib/mqtt.js connects to
-  # ws://<page host>:9001 in the browser and ws://localhost:9001 in Node; in a container the
-  # Node side needs the broker host instead of localhost.
-  #
-  # backend:
-  #   build: { context: ., dockerfile: docker/node.Dockerfile }   # TODO: write it
-  #   command: ["node", "backend/src/app.js"]
-  #   depends_on: { mosquitto: { condition: service_healthy } }
-  #   restart: unless-stopped
-  #
-  # frontend:
-  #   build: { context: ., dockerfile: docker/node.Dockerfile }   # TODO: vite build + static server
-  #   ports: ["80:80"]
-  #   restart: unless-stopped
-  #
-  # node-red:
-  #   image: nodered/node-red:4.0
-  #   ports: ["1880:1880"]
-  #   volumes: ["./node-red:/data/planktoscope:ro"]           # TODO: settings.cjs + nodes
-  #   depends_on: { mosquitto: { condition: service_healthy } }
-  #   restart: unless-stopped
+  # ------------------------------------------------------------------ monitoring
+  # MQTT to Prometheus bridge. Only the bridge needs to know the MQTT topics, Grafana queries Prometheus, so the same setup works with HAL=mock and HAL=real
+  metrics:
+    <<: *python-service
+    command: ["python", "-m", "metrics.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "metrics"] }
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    restart: unless-stopped
+    depends_on:
+      metrics:
+        condition: service_healthy
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    restart: unless-stopped
+    depends_on:
+      prometheus:
+        condition: service_started
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000" # 3000 is reserved for the frontend
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    logging: *logging
+
+  # -------------------------------------------------------- Node services (upstream code)
+  # lib/mqtt.js connects to ws://<page host>:9001 in the browser and ws://localhost:9001
+  # in Node. Node-RED and the backend stay on the host so the broker is reachable there.
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      target: frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    restart: unless-stopped
+    logging: *logging
+
+  # The upstream frontend hardcodes API calls to port 80 and Node-RED at /ps/node-red-v2/.
+  # This proxy provides that layout. The backend and Node-RED stay on the host: both are
+  # tied to Pi/Rock hardware (systemd, D-Bus, I2C, /home/pi/data), so the proxy routes to
+  # host ports 4000 and 1880.
+  proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      frontend:
+        condition: service_started
+    ports:
+      - "${PROXY_PORT:-80}:80"
+    volumes:
+      - ./docker/proxy.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # /api/ and /ps/node-red-v2/ -> host services
+    logging: *logging
+
+  # Backend stays on the host (see src/backend/README.md); no Compose service.
 
 volumes:
   mosquitto-data:
+  prometheus-data:
+  grafana-data:

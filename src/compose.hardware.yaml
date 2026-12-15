@@ -103,11 +103,25 @@ services:
     #   - /dev/i2c-7:/dev/i2c-7 # TODO(optical): ADC for the photodiodes
     #   - /dev/gpiochip3:/dev/gpiochip3 # TODO(optical): 620 nm LED enable
 
+  # Frames come from the Red Pitaya over Ethernet (TCP); spectroscopy LED requests go to the
+  # STEMlab LP5814 over MQTT and require the separately configured STEMlab app.
+  # The Rock container reaches both the broker and Red Pitaya through the default bridge network.
+  # TODO(spectrometer-hw): fixed IP / DHCP reservation for the Red Pitaya; Gigabit link between
+  # the Red Pitaya and the Rock (same switch, or a direct cable with static addresses).
   spectrometer:
-    environment: *real
-    # devices:
-    #   - /dev/bus/usb:/dev/bus/usb # TODO(spectrometer): FT232H, prefer a udev symlink
-    #                               # instead of exposing the whole USB tree
+    environment:
+      <<: *real
+      SPECTROMETER_SOURCE: redpitaya
+      REDPITAYA_HOST: ${REDPITAYA_HOST:-redpitaya.local}
+      REDPITAYA_PORT: "5555"
+      SPECTROMETER_LIGHT_CONTROL: "1"
+      STEMLAB_FPGA_DEVICE_ID: ${STEMLAB_FPGA_DEVICE_ID:-demo}
+      STEMLAB_LED_ACK_TIMEOUT_S: "5"
+      AUTOSTART: "0"                 # measurements are requested on demand
+      SPECTRUM_STORE: npz            # add ",raw" to keep raw frames (~69 GB/h at full rate)
+      # SPECTROMETER_CONFIG: /data/config/spectrometer.toml
+      # WAVELENGTH_CALIBRATION: /data/config/wavelength_calibration.json  # TODO(spectrometer-hw)
+      # CHLOROPHYLL_CALIBRATION: /data/config/chl_fluorescence.json       # TODO(chlorophyll-cal)
 
   classifier:
     environment: *real
