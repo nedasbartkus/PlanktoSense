@@ -3,7 +3,7 @@ import { client, startBubbler, startLight, watch } from "../../services/device.j
 import "../../index.css"
 import PageLayout from "../../components/PageLayout.jsx"
 import samplePreview from "./preview-sample.jpg"
-import Stream from "./Stream.jsx"
+import PlanktocamViewer from "./PlanktocamViewer.jsx"
 import styles from "./styles.module.css"
 
 const flowPresets = [20, 50, 100, 200]
@@ -189,12 +189,7 @@ export default function Preview() {
 
           <section class={styles.imageWorkspace} aria-label="Camera preview">
             <div class={styles.primaryView}>
-              <Stream
-                segmentationOverlay={segmentationOverlay()}
-                focusAssist={focusAssist()}
-                focusPosition={focusPosition()}
-                spectrometerLed={spectrometerLed()}
-              />
+              <PlanktocamViewer />
               <div
                 class={styles.roiSelection}
                 aria-label="Selected image area"

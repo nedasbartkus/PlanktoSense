@@ -1,11 +1,11 @@
-import Stream from "../Stream.jsx"
+import PlanktocamViewer from "../PlanktocamViewer.jsx"
 import PageLayout from "../../../components/PageLayout.jsx"
 
 export default function PreviewNodeRed() {
   return (
-    <PageLayout title="Preview stream">
+    <PageLayout title="PlanktoCam preview">
       <section class="panel">
-        <Stream />
+        <PlanktocamViewer />
       </section>
     </PageLayout>
   )
