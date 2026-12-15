@@ -131,6 +131,8 @@ services:
     volumes:
       - ${PLANKTOSENSE_DATA:-./data}:/data
       - /usr/lib/librknnrt.so:/usr/lib/librknnrt.so:ro
+      # rknnlite checks this file to identify the SoC when it runs inside a container
+      - /proc/device-tree/compatible:/proc/device-tree/compatible:ro
 
   recorder:
     environment:
