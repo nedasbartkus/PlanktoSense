@@ -17,6 +17,7 @@ down to what the service needs. The service never imports the tool at runtime.
 import json
 import os
 import re
+import stat
 import subprocess
 import time
 from collections.abc import Callable, Sequence
@@ -265,9 +266,22 @@ def resolve_device(device: str | Path) -> tuple[Path, Path]:
     if not path.exists():
         raise CameraError(f"camera path {path} does not exist")
     node = Path(os.path.realpath(path))
-    if not re.fullmatch(r"video\d+", node.name):
+    if not (re.fullmatch(r"video\d+", node.name) or _is_v4l_device(node)):
         raise CameraError(f"{path} resolves to {node}, not a /dev/videoN node")
     return path, node
+
+
+#: Character-device major number of video4linux nodes (/dev/videoN).
+V4L_MAJOR = 81
+
+
+def _is_v4l_device(path: Path) -> bool:
+    """A V4L2 device node under another name, e.g. the by-id path Docker creates in a container."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    return stat.S_ISCHR(st.st_mode) and os.major(st.st_rdev) == V4L_MAJOR
 
 
 @dataclass

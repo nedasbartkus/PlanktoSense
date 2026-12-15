@@ -199,3 +199,19 @@ def test_backend_selection_and_shipped_camera_settings(monkeypatch):
     src = select_source()
     assert isinstance(src, GaudiLabsFrameSource) and isinstance(src.backend, ReplayBackend)
     assert src.band == Band((40, 52), (30, 290), "Y", flip=True)
+
+
+def test_resolve_device_accepts_v4l_nodes_under_other_names(tmp_path, monkeypatch):
+    """In a container Docker creates the camera at its by-id path as a device node, no symlink."""
+    import pytest
+
+    from spectrometer.sources import gaudi_camera
+
+    with pytest.raises(gaudi_camera.CameraError, match="bare camera index"):
+        gaudi_camera.resolve_device("0")
+    plain = tmp_path / "usb-Suyin_HD_Camera-video-index0"
+    plain.write_text("")
+    with pytest.raises(gaudi_camera.CameraError, match="not a /dev/videoN node"):
+        gaudi_camera.resolve_device(plain)  # a regular file is not a camera
+    monkeypatch.setattr(gaudi_camera, "_is_v4l_device", lambda path: path == plain)
+    assert gaudi_camera.resolve_device(plain) == (plain, plain)

@@ -52,8 +52,9 @@ export default function SpectrumPlot(props) {
 
   function yTop(lo, hi) {
     if (props.yMax > 0) return props.yMax
+    const counts = props.counts || []
     let max = 0
-    for (let i = lo; i < hi; i++) if (props.counts[i] > max) max = props.counts[i]
+    for (let i = lo; i < hi; i++) if (counts[i] > max) max = counts[i]
     return Math.max(max * 1.08, 10)
   }
 
@@ -77,6 +78,7 @@ export default function SpectrumPlot(props) {
 
   function draw() {
     if (!canvas) return
+    const counts = props.counts
     const g = geometry()
     const dpr = window.devicePixelRatio || 1
     canvas.width = Math.round(g.width * dpr)
@@ -86,7 +88,6 @@ export default function SpectrumPlot(props) {
     ctx.clearRect(0, 0, g.width, g.height)
     ctx.font = "11px system-ui, sans-serif"
 
-    const counts = props.counts
     if (!counts || counts.length < 2) {
       ctx.fillStyle = "#777"
       ctx.textAlign = "center"
