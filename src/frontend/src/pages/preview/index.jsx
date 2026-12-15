@@ -1,5 +1,10 @@
+import PageLayout from "../../components/PageLayout.jsx"
 import PlanktocamViewer from "./PlanktocamViewer.jsx"
 
 export default function PreviewPage() {
-  return <PlanktocamViewer />
+  return (
+    <PageLayout title="Preview">
+      <PlanktocamViewer />
+    </PageLayout>
+  )
 }
