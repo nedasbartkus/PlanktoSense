@@ -127,6 +127,7 @@ services:
   # host's librknnrt.so. Check: ls -l /dev/rknpu* /dev/dri/renderD* /usr/lib/librknnrt.so
   segmenter:
     devices:
+      - /dev/dri/card1:/dev/dri/card1
       - /dev/dri/renderD129:/dev/dri/renderD129 # RK3588 NPU; use /dev/rknpu if that is what exists
     volumes:
       - ${PLANKTOSENSE_DATA:-./data}:/data
