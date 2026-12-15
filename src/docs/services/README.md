@@ -11,6 +11,7 @@ PlanktoSense runs each process in its own container: one shared image, `docker/p
 | [focus](./focus.md) | `actuator/focus` | upstream API; timed TMC2209 UART HAL (open-loop) |
 | [light](./light.md) | `light`, `actuator/light` | upstream API plus per-channel RGB; CAT4109 PWM |
 | [bubbler](./bubbler.md) | `actuator/bubbler` | upstream API; DRV8231A PWM and direction GPIO |
+| [env-pump](./env-pump.md) | `actuator/env-pump` | DFR0523 50 Hz pulse control on GPIO 113 |
 | [imager](./imager.md) | `imager/#` | upstream code (paho), camera HAL boundary; Rock camera is TODO |
 | [oxygen](./oxygen.md) | `sensor/oxygen` | new skeleton (PyroScience TOFTC2) |
 | [ph](./ph.md) | `sensor/ph` | new skeleton (PyroScience pH) |

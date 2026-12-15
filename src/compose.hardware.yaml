@@ -58,6 +58,13 @@ services:
     devices:
       - ${ROCK5_GPIOCHIP:-/dev/gpiochip3}:${ROCK5_GPIOCHIP:-/dev/gpiochip3}
 
+  env-pump:
+    environment:
+      <<: *real
+      ENV_PUMP_GPIO: ${ENV_PUMP_GPIO:-113}
+    volumes:
+      - /sys/class/gpio:/sys/class/gpio:rw
+
   imager:
     environment: *real
     # devices: # IMX477 on the RK3588 camera pipeline; verify with media-ctl/v4l2-ctl.

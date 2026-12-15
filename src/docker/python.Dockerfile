@@ -1,5 +1,5 @@
-# Shared image for every Python service in controller/ (pump, focus, light, bubbler, imager,
-# oxygen, ph, salinity, pressure, optical, spectrometer, classifier, recorder).
+# Shared image for every Python service in controller/ (pump, focus, light, bubbler, env-pump,
+# imager, oxygen, ph, salinity, pressure, optical, spectrometer, classifier, recorder).
 # compose.yaml picks the service with `command: python -m <service>.main`.
 #
 # Multi-arch: the uv base image is published for linux/amd64 and linux/arm64, so the same file
