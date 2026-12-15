@@ -98,9 +98,9 @@ export default function Mechatronics() {
   const [bubblerDirection, setBubblerDirection] = createSignal("FORWARD")
   const [bubblerValue, setBubblerValue] = createSignal("0.5")
 
-  const [red, setRed] = createSignal("1")
-  const [green, setGreen] = createSignal("1")
-  const [blue, setBlue] = createSignal("1")
+  const [red, setRed] = createSignal("100")
+  const [green, setGreen] = createSignal("100")
+  const [blue, setBlue] = createSignal("100")
   const [flashDuration, setFlashDuration] = createSignal("0.1")
   const [strobeOnSec, setStrobeOnSec] = createSignal("0.1")
   const [strobeOffSec, setStrobeOffSec] = createSignal("0.1")
@@ -225,10 +225,15 @@ export default function Mechatronics() {
   }
 
   function rgbPayload() {
+    const redValue = numberField(red(), "Red", 0, 100) / 100
+    const greenValue = numberField(green(), "Green", 0, 100) / 100
+    const blueValue = numberField(blue(), "Blue", 0, 100) / 100
+
+    // Swap red/blue to match the physical outputs shown on this test page.
     return {
-      red: numberField(red(), "Red", 0, 1),
-      green: numberField(green(), "Green", 0, 1),
-      blue: numberField(blue(), "Blue", 0, 1),
+      red: blueValue,
+      green: greenValue,
+      blue: redValue,
     }
   }
 
@@ -508,36 +513,36 @@ export default function Mechatronics() {
         <DevicePanel title="Imaging light" topic="actuator/light" {...panelProps("light")}>
           <div class={styles.rgbFields}>
             <label>
-              Red
+              Blue (%)
               <input
                 type="number"
                 min="0"
-                max="1"
-                step="0.01"
-                value={red()}
-                onInput={(event) => setRed(event.currentTarget.value)}
+                max="100"
+                step="1"
+                value={blue()}
+                onInput={(event) => setBlue(event.currentTarget.value)}
               />
             </label>
             <label>
-              Green
+              Green (%)
               <input
                 type="number"
                 min="0"
-                max="1"
-                step="0.01"
+                max="100"
+                step="1"
                 value={green()}
                 onInput={(event) => setGreen(event.currentTarget.value)}
               />
             </label>
             <label>
-              Blue
+              Red (%)
               <input
                 type="number"
                 min="0"
-                max="1"
-                step="0.01"
-                value={blue()}
-                onInput={(event) => setBlue(event.currentTarget.value)}
+                max="100"
+                step="1"
+                value={red()}
+                onInput={(event) => setRed(event.currentTarget.value)}
               />
             </label>
           </div>
