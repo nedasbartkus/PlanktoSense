@@ -191,8 +191,10 @@ def channel_mode(args: argparse.Namespace, run: Run) -> tuple[str, str]:
 
 
 def flush_count(run: Run) -> int:
+    """Frames dropped after a control change: the measured flush count (``settle``), never
+    fewer than ``DEFAULT_FLUSH`` (a margin for queued long-exposure frames)."""
     rec = run.lookup("flush_frames")
-    return int(rec[0]) if rec is not None else DEFAULT_FLUSH
+    return max(DEFAULT_FLUSH, int(rec[0])) if rec is not None else DEFAULT_FLUSH
 
 
 def set_exposure(cam: Camera, run: Run, exposure: int) -> None:

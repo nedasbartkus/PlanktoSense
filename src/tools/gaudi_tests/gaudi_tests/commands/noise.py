@@ -7,8 +7,8 @@ SNR against rows: 1, 5, 10, 20, 40 rows centred on the band, single frames. SNR 
 averaging: n-frame means of the recommended row count over non-overlapping blocks.
 Noise is frame-to-frame (successive differences / sqrt 2), so a slowly drifting light does
 not count as camera noise; the drift is reported separately. Recommends the most rows within
-5 % of the best SNR (robust to a small vertical shift), and the largest n_average that still
-gains like sqrt(n) (beyond it slow wander or fixed-pattern noise dominates).
+5 % of the best SNR (robust to a small vertical shift), and the n_average with the best measured
+SNR (fewest frames within 5 %; beyond it slow wander or fixed-pattern noise dominates).
 """
 
 import argparse
@@ -244,9 +244,9 @@ def run(args: argparse.Namespace, run: Run) -> Status:
         "![average](noise_average.png)",
         "![columns](noise_columns.png)",
         "",
-        "Averaging stops paying off where the measured SNR falls below 80 % of sqrt(n) "
-        "scaling: from there on, slow changes (light or camera drift) or fixed-pattern noise "
-        "dominate. A propped-up phone light drifts too, so this is a lower bound.",
+        "n_average = the fewest frames within 5 % of the best measured SNR. Where the "
+        "efficiency drops, slow changes (light or camera wander) or fixed-pattern noise "
+        "dominate; a phone light wanders, so with a stable lamp longer averages may pay off.",
     ]
     print(
         f"  SNR vs rows { ({n: round(v, 1) for n, v in snr_rows.items()}) }; "

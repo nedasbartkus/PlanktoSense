@@ -225,7 +225,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("wavelength", common, capture)
     p.add_argument("--input", type=Path, help="saved spectrum (.csv or .npz); default: live")
     p.add_argument("--frames", type=int, default=64, help="frames averaged (live)")
-    p.add_argument("--points", help="non-interactive: PIXEL:NM,PIXEL:NM,...")
+    p.add_argument(
+        "--points",
+        help="non-interactive: PIXEL:NM,PIXEL:NM,... (NM may be a line key, e.g. 512.4:D) "
+        "or a wavelength_points.csv",
+    )
+    p.add_argument("--prominence", type=float, default=0.02, help="as for peaks")
+    p.add_argument("--smooth", type=int, default=5, help="as for peaks")
     p.add_argument("--degree", type=int, default=3, help="maximum polynomial degree")
     p.add_argument("--version", dest="cal_version", help="calibration version label")
 

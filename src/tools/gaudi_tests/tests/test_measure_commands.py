@@ -134,3 +134,15 @@ def test_channels_warns_when_colour_processing_clips_at_zero(rig, run_dir, tmp_p
     data = run_dir.summary["commands"]["channels"]
     assert min(data["clipped_at_zero"].values()) > 0.3
     assert "--set saturation=0" in run_dir.path("report.md").read_text()
+
+
+def test_channels_grey_image_recommends_luma(rig, run_dir, tmp_path):
+    run_dir.summary["recommended"].pop("spectrum_extent")
+    # saturation 0: no chroma at all, R = G = B
+    rig.frames_fn = Scene(rig, level=60.0, noise=2.0, yuyv=True, chroma_gain=0.0)
+    save_settings(run_dir, rig, fourcc="YUYV")
+    status = channels.run(args("channels", tmp_path, "--frames", "16"), run_dir)
+    data = run_dir.summary["commands"]["channels"]
+    assert data["grey"] and data["recommended"] == "Y"
+    assert run_dir.summary["recommended"]["GAUDI_CHANNELS"]["value"] == "Y"
+    assert status is Status.PASS, data["warnings"]

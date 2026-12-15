@@ -136,13 +136,17 @@ def recommend_rows(snr_by_rows: Mapping[int, float], tolerance: float = 0.05) ->
     return max(n for n, v in finite.items() if v >= (1 - tolerance) * best)
 
 
-def recommend_average(points: Sequence[AveragePoint], efficiency: float = 0.8) -> int:
-    """Largest n still white-noise limited: measured SNR >= ``efficiency`` x SNR(1) x sqrt(n).
+def recommend_average(points: Sequence[AveragePoint], tolerance: float = 0.05) -> int:
+    """Fewest frames whose measured SNR is within ``tolerance`` of the best measured SNR.
 
-    Above that, drift or fixed-pattern noise dominates and averaging more frames buys little.
+    With white noise that is the largest n; once slow wander (light, camera) or fixed-pattern
+    noise dominates, longer averages stop gaining or even lose, and a shorter one is chosen.
     """
-    ok = [p.n for p in points if p.snr >= efficiency * p.ideal]
-    return max(ok) if ok else 1
+    finite = [p for p in points if np.isfinite(p.snr)]
+    if not finite:
+        return 1
+    best = max(p.snr for p in finite)
+    return min(p.n for p in finite if p.snr >= (1 - tolerance) * best)
 
 
 def baseline_offset(mean: FloatArray, mask: NDArray[np.bool_]) -> float:

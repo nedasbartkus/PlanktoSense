@@ -16,17 +16,23 @@ from ..session import band_rows, open_camera
 
 TITLE = "Light level check"
 #: Good range for the brightest band pixel at the check exposure (raw uint8 DN).
-GOOD = (50, 200)
+#: Target peak at exposure 100: dim enough that the linearity sweep (from 5 ms, the
+#: shortest exposure, doubling) has >= 4 unsaturated steps; the other tests search the
+#: exposure themselves, so this level suits every test.
+GOOD = (30, 60)
+BRIGHT = 200
 
 
 def verdict(peak: int, saturated: float) -> str:
     if saturated > 0:
-        return "SATURATED: move the light away / tilt the paper"
+        return f"SATURATED: move the light away / tilt the paper (aim {GOOD[0]}-{GOOD[1]})"
     if peak < GOOD[0]:
-        return "too dim: move the light closer"
+        return f"too dim: move the light closer (aim {GOOD[0]}-{GOOD[1]})"
+    if peak > BRIGHT:
+        return f"too bright: move the light away (aim {GOOD[0]}-{GOOD[1]})"
     if peak > GOOD[1]:
-        return "bright: OK for locate, a bit less for linearity"
-    return "OK"
+        return f"bright: OK except for linearity (aim {GOOD[0]}-{GOOD[1]})"
+    return "OK for every test"
 
 
 def bar(peak: int, width: int = 32) -> str:

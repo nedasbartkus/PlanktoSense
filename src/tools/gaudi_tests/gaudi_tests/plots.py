@@ -297,3 +297,39 @@ def image(
             ax.axhline(r - 0.5, color="white", linewidth=0.8, linestyle="--")
         ax.annotate(f" {label}", (0, a), color="white", fontsize=8, va="bottom")
     return save(fig, path)
+
+
+def calibration(
+    path: Path,
+    x: Sequence[float],
+    fit: Sequence[float],
+    points: Sequence[tuple[float, float, str]],
+    title: str,
+    xlabel: str,
+    ylabel: str,
+    span: tuple[float, float] | None = None,
+) -> Path:
+    """A fitted curve (line) with the points it was fitted to (markers, labelled in ink);
+    ``span`` shades a range of x (e.g. the main spectrum columns)."""
+    fig, ax = figure(title, xlabel, ylabel)
+    if span is not None:
+        ax.axvspan(*span, color=GRID, alpha=0.6, lw=0, label="main spectrum")
+    ax.plot(x, fit, color=BLUE, label="fit")
+    px = [p[0] for p in points]
+    nm = [p[1] for p in points]
+    ax.plot(
+        px,
+        nm,
+        "o",
+        color=ORANGE,
+        markersize=MARKER + 1,
+        markeredgecolor="white",
+        markeredgewidth=1.5,
+        label="points",
+    )
+    for p, w, label in points:
+        ax.annotate(
+            label, (p, w), textcoords="offset points", xytext=(6, -10), fontsize=8, color=INK2
+        )
+    ax.legend(loc="upper left")
+    return save(fig, path)

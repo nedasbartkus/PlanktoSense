@@ -136,3 +136,13 @@ def test_drift_fails_without_light(fiber, run_dir, tmp_path, monkeypatch):
     )
     assert status is Status.FAIL
     assert "too dim" in run_dir.path("report.md").read_text()
+
+
+def test_flush_count_never_below_default(run_dir):
+    from gaudi_tests.session import DEFAULT_FLUSH, flush_count
+
+    assert flush_count(run_dir) == DEFAULT_FLUSH
+    run_dir.recommend("flush_frames", 0, "settle")  # e.g. a bad earlier measurement
+    assert flush_count(run_dir) == DEFAULT_FLUSH
+    run_dir.recommend("flush_frames", 9, "settle")
+    assert flush_count(run_dir) == 9

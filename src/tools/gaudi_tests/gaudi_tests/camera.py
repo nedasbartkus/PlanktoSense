@@ -599,7 +599,11 @@ class Camera:
         cv2 = _cv2()
         cap = (self._factory or (lambda p: cv2.VideoCapture(p, cv2.CAP_V4L2)))(str(self.node))
         if not cap.isOpened():
-            raise CameraError(f"cannot open {self.path} ({self.node}) with V4L2")
+            raise CameraError(
+                f"cannot open {self.path} ({self.node}) with V4L2: is another program using "
+                "the camera, or was it just plugged in (wait a few seconds)? A loose cable "
+                "shows as 'USB disconnect' in `journalctl -k`; `devices` lists what is connected"
+            )
         self._cap = cap
         cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*fourcc))
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)

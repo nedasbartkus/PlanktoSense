@@ -34,6 +34,8 @@ MIN_SIGNAL_FRACTION = 0.02
 MIN_RED_SNR = 10.0
 #: Warn when a channel sits at 0 in this fraction of the lit columns.
 CLIPPED_WARN = 0.1
+#: R, G and B within this many DN in every lit column: a grey image (saturation 0).
+GREY_TOLERANCE = 1.5
 
 
 def run(args: argparse.Namespace, run: Run) -> Status:
@@ -95,7 +97,13 @@ def run(args: argparse.Namespace, run: Run) -> Status:
         return Status.FAIL
 
     warnings = []
-    if best is not None and best.snr_red < MIN_RED_SNR:
+    lit = profile.max(axis=1) >= 20
+    grey = bool(lit.any()) and float(np.ptp(profile[lit], axis=1).max()) <= GREY_TOLERANCE
+    if grey:
+        # R = G = B (saturation 0): no colour to choose from; Y is the camera's own luma,
+        # without the YUV -> BGR round trip
+        best = by_mode.get("Y", by_mode["gray"])
+    elif best is not None and best.snr_red < MIN_RED_SNR:
         warnings.append(
             f"the red end is too weak to choose a mode (best SNR {best.snr_red:.1f} "
             f"< {MIN_RED_SNR:g}): no recommendation; use a light with more red"
@@ -114,7 +122,7 @@ def run(args: argparse.Namespace, run: Run) -> Status:
             "cannot be subtracted. Try `controls --set saturation=0` (R = G = B = luma) and "
             "repeat, or use mode Y"
         )
-    if not red.any():
+    if not red.any() and not grey:
         warnings.append(
             "no columns where R dominates: the red end is too dim with this "
             "light (a white phone screen has little red; try daylight or the torch "
@@ -171,7 +179,9 @@ def run(args: argparse.Namespace, run: Run) -> Status:
             "GAUDI_CHANNELS",
             best.mode,
             "channels",
-            f"best median SNR at the red end ({best.snr_red:.1f})",
+            f"grey image: camera luma, SNR {best.snr:.1f}"
+            if grey
+            else f"best median SNR at the red end ({best.snr_red:.1f})",
         )
     rows = [
         (
@@ -187,8 +197,13 @@ def run(args: argparse.Namespace, run: Run) -> Status:
     ]
     body = [
         (
-            f"Recommended channel mode for the red end: **`GAUDI_CHANNELS={best.mode}`** "
-            f"(median red-end SNR {best.snr_red:.1f})."
+            (
+                f"Grey image (R = G = B, e.g. `saturation` = 0): **`GAUDI_CHANNELS="
+                f"{best.mode}`** (median SNR {best.snr:.1f}; no colour to choose from)."
+                if grey
+                else f"Recommended channel mode for the red end: **`GAUDI_CHANNELS="
+                f"{best.mode}`** (median red-end SNR {best.snr_red:.1f})."
+            )
             if best is not None
             else "**No recommendation**: "
             + (
@@ -228,6 +243,7 @@ def run(args: argparse.Namespace, run: Run) -> Status:
             "recommended": best.mode if best else None,
             "red_columns": int(red.sum()),
             "clipped_at_zero": clipped,
+            "grey": grey,
             "warnings": warnings,
         },
     )

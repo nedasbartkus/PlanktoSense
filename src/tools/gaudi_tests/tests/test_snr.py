@@ -108,9 +108,16 @@ def test_recommend_rows_most_within_tolerance():
         recommend_rows({1: float("nan")})
 
 
-def test_recommend_average_falls_back_to_one():
-    pts = [AveragePoint(1, 100, 10, 10), AveragePoint(4, 25, 11, 20)]
-    assert recommend_average(pts) == 1
+def test_recommend_average_best_measured():
+    # measured with a wandering phone light: 4 frames still gain, 16 and 64 lose
+    pts = [
+        AveragePoint(n, 512 // n, v, 170.4 * n**0.5)
+        for n, v in [(1, 170.4), (4, 239.8), (16, 144.3), (64, 57.4)]
+    ]
+    assert recommend_average(pts) == 4
+    flat = [AveragePoint(1, 100, 10, 10), AveragePoint(4, 25, 10.3, 20)]
+    assert recommend_average(flat) == 1  # within 5 %: the shorter average
+    assert recommend_average([]) == 1
 
 
 def test_median_snr_and_offset():

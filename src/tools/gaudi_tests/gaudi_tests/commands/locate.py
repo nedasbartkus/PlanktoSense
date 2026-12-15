@@ -59,7 +59,11 @@ def assess(
             "the spectrum reaches the left or right edge: part of it may fall off the sensor"
         )
     if blue_end == "unknown":
-        warnings.append("orientation unclear: the B and R centroids are too close")
+        warnings.append(
+            "orientation unclear: the B and R centroids are too close (a grey image, e.g. "
+            "`saturation` = 0, carries no colour; an earlier orientation is kept, else "
+            "`peaks` / `wavelength` settle it)"
+        )
     if saturated > 0:
         warnings.append(
             f"{saturated * 100:.2f} % of the band pixels are saturated even at "

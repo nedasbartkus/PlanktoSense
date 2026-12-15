@@ -91,7 +91,12 @@ def run(args: argparse.Namespace, run: Run) -> Status:
     bounds = [light_end] + [i for i, _ in exposure_events] + [len(s)]
     # a step must stand clear of the frame noise (measured with the light untouched)
     pre = np.diff(s[light_end : bounds[1]])
-    noise = float(np.std(pre) / np.sqrt(2)) if pre.size > 1 else 0.0
+    # robust (MAD) so that a stray cover / touch in this phase does not inflate it
+    noise = (
+        float(1.4826 * np.median(np.abs(pre - np.median(pre))) / np.sqrt(2))
+        if pre.size > 1
+        else 0.0
+    )
     min_step = max(MIN_STEP_DN, MIN_STEP_NOISE * noise)
     for k, (i, new) in enumerate(exposure_events):
         exp.append(
