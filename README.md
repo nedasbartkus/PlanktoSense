@@ -79,11 +79,11 @@ Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `j
    - **Log out and back in afterwards** so the docker group membership applies.
 2. Point the data at the NVMe: `echo PLANKTOSENSE_DATA=/mnt/nvme/planktosense >> src/.env`.
 3. Configure the Rock-specific mappings in `src/.env` before using `compose.hardware.yaml`:
-   - Set `PUMP_TMC2209_ADDRESS` and `FOCUS_TMC2209_ADDRESS` to the verified address (`1` or `2`) for the motor actually connected to each connector. The board's U1/J8 is address 1 and U2/J9 is address 2, but the schematic does not identify their mechanical roles.
+   - The controller defaults match the tested wiring: the pump controller uses U1/J8 (TMC2209 address 1) and the focus motor uses U2/J9 (address 2). Override `PUMP_TMC2209_ADDRESS` or `FOCUS_TMC2209_ADDRESS` only if verified wiring differs.
    - UART is `/dev/ttyS2` at 115200 baud on header pins 8/10. Disable the Rock 5B serial console on UART2 and verify the single-wire TX/RX resistor connection before enabling the motors.
    - Verify each TMC2209 module's motor-current limit, enable state, and microstep configuration against the connected motor before issuing motion commands.
-   - The schematic routes CAT4109 blue/green/red to physical header pins 16/18/22 and DRV8231A IN1/IN2 to pins 13/15. Enable the required PWM overlay for the LEDs, then set the PWM chip/channel variables in `compose.hardware.yaml`'s environment from the target board. The working bubbler setup uses `/dev/gpiochip3`, line 15 for IN1 (GPIO3_B7), and line 16 for IN2 (GPIO3_C0); verify these mappings with `gpioinfo`.
-   - `LIGHT_PWM_FREQUENCY_HZ` is required because the schematic does not specify it. The bubbler uses 50 Hz software PWM on its GPIO direction lines.
+   - The CAT4109 RGB PWM inputs use software PWM on the tested GPIO mapping: red `/dev/gpiochip1` line 31 (J3 pin 29), green `/dev/gpiochip1` line 15 (J3 pin 31), and blue `/dev/gpiochip3` line 7 (J3 pin 33). The bubbler uses `/dev/gpiochip3` line 15 for IN1 (GPIO3_B7) and line 16 for IN2 (GPIO3_C0); verify mappings with `gpioinfo`.
+   - Override the LED mapping with `LED_GPIOCHIP_1`, `LED_GPIOCHIP_3`, and `LED_{RED,GREEN,BLUE}_GPIO_LINE` in `src/.env`. The LED software PWM defaults to 100 Hz; the bubbler uses 50 Hz software PWM.
 4. Run `just up`, which is `docker compose -f compose.yaml -f compose.hardware.yaml up -d --build`.
 
 The motor controllers use the existing independent MQTT services; the TMC2209 UART is shared using a lock file under `/data`. TMC2209 moves are open-loop and time-based. In particular, focus has no STEP/DIR feedback or home/limit switches in the schematic, so timed travel is not a substitute for homing or mechanical safety stops. Python shutdown sends stop commands, but cannot guarantee a stop after a power loss or forced kill; use appropriate hardware safeguards.

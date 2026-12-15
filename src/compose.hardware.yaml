@@ -19,7 +19,7 @@ services:
       TMC2209_PORT: /dev/ttyS2
       TMC2209_BAUDRATE: "115200"
       TMC2209_LOCK_FILE: /data/.tmc2209-uart.lock
-      PUMP_TMC2209_ADDRESS: ${PUMP_TMC2209_ADDRESS:?Set PUMP_TMC2209_ADDRESS to 1 or 2}
+      PUMP_TMC2209_ADDRESS: ${PUMP_TMC2209_ADDRESS:-1}
     devices:
       - /dev/ttyS2:/dev/ttyS2
 
@@ -29,7 +29,7 @@ services:
       TMC2209_PORT: /dev/ttyS2
       TMC2209_BAUDRATE: "115200"
       TMC2209_LOCK_FILE: /data/.tmc2209-uart.lock
-      FOCUS_TMC2209_ADDRESS: ${FOCUS_TMC2209_ADDRESS:?Set FOCUS_TMC2209_ADDRESS to the other driver address}
+      FOCUS_TMC2209_ADDRESS: ${FOCUS_TMC2209_ADDRESS:-2}
     devices:
       - /dev/ttyS2:/dev/ttyS2
 
