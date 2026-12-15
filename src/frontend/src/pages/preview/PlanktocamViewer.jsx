@@ -243,7 +243,7 @@ export default function PlanktocamViewer() {
   const peak = () => Number(camera()?.peak ?? 0)
   const clipped = () => Number(camera()?.clipped_pct ?? 0)
   const gainLabel = () =>
-    camera()?.gain != null ? ` · gain ${Number(camera().gain).toFixed(1)}×` : ""
+    camera()?.gain != null ? ` gain ${Number(camera().gain).toFixed(1)}×` : ""
 
   return (
     <>
