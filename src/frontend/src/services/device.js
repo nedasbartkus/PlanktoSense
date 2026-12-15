@@ -15,10 +15,19 @@ export function startBubbler(config) {
   return request("actuator/bubbler", { action: "on", ...config })
 }
 
-export function startClassicSegmentation() {
+export function listSegmenterImages() {
+  return publish("segmenter/segment", { action: "list_images" }, {}, { qos: 1 })
+}
+
+// segmentationType: "classic" | "ML-segmentation" | "both"
+export function startSegmentation(imageIds, segmentationType) {
   return publish(
     "segmenter/segment",
-    { action: "segment", settings: { segmentationType: "classic" } },
+    {
+      action: "segment",
+      image_ids: imageIds,
+      settings: { segmentationType },
+    },
     {},
     { qos: 1 },
   )

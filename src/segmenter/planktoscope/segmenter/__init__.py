@@ -49,12 +49,11 @@ from loguru import logger
 
 # Basic planktoscope libraries
 import planktoscope.mqtt
+import planktoscope.segmenter.database
 import planktoscope.segmenter.ecotaxa
 import planktoscope.segmenter.encoder
 import planktoscope.segmenter.operations
 
-# ML segmentation package
-from ML_segmenter import predict
 
 logger.info("planktoscope.segmenter is loaded")
 
@@ -88,6 +87,10 @@ class SegmenterProcess(multiprocessing.Process):
         # To save debug masks
         self.__debug_objects_root = os.path.join(data_path, "clean/")
         self.__ecotaxa_path = os.path.join(self.__export_path, "ecotaxa")
+        self.__data_path = data_path
+        self.__db_path = planktoscope.segmenter.database.resolve_db_path(data_path)
+        # sample sub-folder used under objects/ and clean/
+        self.__working_rel_path = ""
         self.__global_metadata = None
         # path for current folder being segmented
         self.__working_path = ""
@@ -136,13 +139,14 @@ class SegmenterProcess(multiprocessing.Process):
     def _save_mask(self, mask, path):
         PIL.Image.fromarray(mask).save(path)
 
-    def _calculate_flat(self, images_list, images_number, images_root_path):
+    def _calculate_flat(self, images_list, images_number, images_root_path=None):
         """Calculate a flat image from given list and images number
 
         Args:
             images_list (string): list of filenames to calculate a flat for
             images_number (int): image number to use, must be odd!
-            images_root_path (string): path where to find the images
+            images_root_path (string, optional): path where to find the images; if None,
+                images_list must contain full paths
 
         Returns:
             image: median of previously sent images
@@ -164,7 +168,9 @@ class SegmenterProcess(multiprocessing.Process):
         images_array = np.array(
             [
                 cv2.imread(
-                    os.path.join(images_root_path, images_list[i]),
+                    os.path.join(images_root_path, images_list[i])
+                    if images_root_path
+                    else images_list[i]
                 )
                 for i in range(images_number)
             ]
@@ -621,9 +627,13 @@ class SegmenterProcess(multiprocessing.Process):
                 return True
         return False
 
-    def _pipe(self, ecotaxa_export):
-        logger.info("Finding images")
-        images_list = self._find_files(self.__working_path, ("JPG", "jpg", "JPEG", "jpeg"))
+    def _pipe(self, ecotaxa_export, image_paths=None):
+        if image_paths is None:
+            logger.info("Finding images")
+            filenames = self._find_files(self.__working_path, ("JPG", "jpg", "JPEG", "jpeg"))
+            images_list = [os.path.join(self.__working_path, fn) for fn in filenames or []]
+        else:
+            images_list = list(image_paths)
 
         logger.debug(f"Images found are {images_list}")
         images_count = len(images_list)
@@ -649,9 +659,9 @@ class SegmenterProcess(multiprocessing.Process):
                 "status/segmenter", '{"status":"Calculating flat"}'
             )
             if images_count < 10:
-                self._calculate_flat(images_list[0:images_count], images_count, self.__working_path)
+                self._calculate_flat(images_list[0:images_count], images_count)
             else:
-                self._calculate_flat(images_list[0:10], 10, self.__working_path)
+                self._calculate_flat(images_list[0:10], 10)
 
             if self.__save_debug_img:
                 self._save_image(
@@ -662,9 +672,10 @@ class SegmenterProcess(multiprocessing.Process):
         average_time = 0
 
         # TODO here would be a good place to parallelize the computation
-        for i, filename in enumerate(images_list):
+        for i, image_path in enumerate(images_list):
             if self._check_for_stop():
                 break
+            filename = os.path.basename(image_path)
             name = os.path.splitext(filename)[0]
 
             # Publish the object_id to via MQTT to Node-RED
@@ -678,12 +689,12 @@ class SegmenterProcess(multiprocessing.Process):
                 recalculate_flat = False
                 if len(images_list) == 10:
                     # We are too close to the end of the list, take the previous 10 images instead of the next 10
-                    flat = self._calculate_flat(images_list, 10, self.__working_path)
+                    flat = self._calculate_flat(images_list, 10)
                 elif i > (len(images_list) - 11):
                     # We are too close to the end of the list, take the previous 10 images instead of the next 10
-                    flat = self._calculate_flat(images_list[i - 10 : i], 10, self.__working_path)
+                    flat = self._calculate_flat(images_list[i - 10 : i], 10)
                 else:
-                    flat = self._calculate_flat(images_list[i : i + 10], 10, self.__working_path)  # noqa: F841
+                    flat = self._calculate_flat(images_list[i : i + 10], 10)  # noqa: F841
                 if self.__save_debug_img:
                     self._save_image(
                         self.__flat,
@@ -695,7 +706,7 @@ class SegmenterProcess(multiprocessing.Process):
 
             self.__working_debug_path = os.path.join(
                 self.__debug_objects_root,
-                self.__working_path.split(self.__img_path)[1].strip(),
+                self.__working_rel_path,
                 name,
             )
 
@@ -708,9 +719,7 @@ class SegmenterProcess(multiprocessing.Process):
             start = time.monotonic()
             logger.info(f"Starting work on {name}, image {i + 1}/{images_count}")
 
-            img = self._open_and_apply_flat(
-                os.path.join(self.__working_path, images_list[i]), self.__flat
-            )
+            img = self._open_and_apply_flat(image_path, self.__flat)
 
             # logger.debug(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
             # logger.debug(time.monotonic() - start)
@@ -804,19 +813,7 @@ class SegmenterProcess(multiprocessing.Process):
         logger.info(f"The pipeline will be run in {len(path_list)} directories")
         logger.debug(f"Those are {path_list}")
 
-        # Drain any stop/garbage messages buffered between runs and reset the
-        # interrupt flag so a stale click from a previous run can't kill this one.
-        while self.segmenter_client.new_message_received():
-            self.segmenter_client.read_message()
-        self._interrupt_requested = False
-
-        self.__process_uuid = str(uuid4())
-
-        if self.__process_id == "":
-            self.__process_id = self.__process_uuid
-
-        logger.info(f"The process_uuid of this run is {self.__process_uuid}")
-        logger.info(f"The process_id of this run is {self.__process_id}")
+        self._begin_run()
         exception = None
 
         for path in path_list:
@@ -839,12 +836,59 @@ class SegmenterProcess(multiprocessing.Process):
                         exception = e
             else:
                 logger.debug(f"Moving to the next folder, {path} has no metadata.json")
+        self._finish_run(exception)
+
+    def _set_classic_process_metadata(self):
+        """Record the classic pipeline operations (EcoTaxa process_* fields)."""
+        self.__global_metadata["process_1st_operation"] = {
+            "type": "remove_background",
+            "parameters": {"type": "flat"},
+        }
+        self.__global_metadata["process_2nd_operation"] = {
+            "type": "simple_threshold",
+            "parameters": {"algorithm": "THRESH_TRIANGLE"},
+        }
+        self.__global_metadata["process_3rd_operation"] = {
+            "type": "remove_previous_mask" if self.__remove_previous_mask else "no_op",
+            "parameters": {},
+        }
+        self.__global_metadata["process_4th_operation"] = {
+            "type": "erode",
+            "parameters": {"kernel_size": 2, "kernel_shape": "rectangle"},
+        }
+        self.__global_metadata["process_5th_operation"] = {
+            "type": "dilate",
+            "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
+        }
+        self.__global_metadata["process_6th_operation"] = {
+            "type": "close",
+            "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
+        }
+        self.__global_metadata["process_7th_operation"] = {
+            "type": "erode",
+            "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
+        }
+
+    def _begin_run(self):
+        # Drain any stop/garbage messages buffered between runs and reset the
+        # interrupt flag so a stale click from a previous run can't kill this one.
+        while self.segmenter_client.new_message_received():
+            self.segmenter_client.read_message()
+        self._interrupt_requested = False
+
+        self.__process_uuid = str(uuid4())
+
+        if self.__process_id == "":
+            self.__process_id = self.__process_uuid
+
+        logger.info(f"The process_uuid of this run is {self.__process_uuid}")
+        logger.info(f"The process_id of this run is {self.__process_id}")
+
+    def _finish_run(self, exception):
         if exception is None:
             # Publish "Interrupted" if user-stopped, otherwise "Done"
-            if self._interrupt_requested:
-                self.segmenter_client.client.publish("status/segmenter", '{"status":"Interrupted"}')
-            else:
-                self.segmenter_client.client.publish("status/segmenter", '{"status":"Done"}')
+            status = "Interrupted" if self._interrupt_requested else "Done"
+            self.segmenter_client.client.publish("status/segmenter", f'{{"status":"{status}"}}')
         else:
             self.segmenter_client.client.publish(
                 "status/segmenter",
@@ -852,6 +896,116 @@ class SegmenterProcess(multiprocessing.Process):
             )
         # Reset process_id
         self.__process_id = ""
+
+    def segment_images(self, image_ids, ecotaxa_export=True, segmentationType="classic"):
+        """Segments the images selected by their database image_id
+
+        Args:
+            image_ids (list[int]): image_id values from the `image` table
+            ecotaxa_export (bool, optional): generates ecotaxa export data. Defaults to True.
+            segmentationType (str, optional): classic / ML-segmentation / both.
+        """
+        logger.info(f"The pipeline will be run on {len(image_ids)} images from the database")
+        self._begin_run()
+        try:
+            if segmentationType not in ("classic", "ML-segmentation", "both"):
+                raise ValueError(f"Unknown segmentationType {segmentationType!r}")
+            images = planktoscope.segmenter.database.get_images(
+                self.__db_path, image_ids, self.__data_path
+            )
+        except Exception as e:
+            logger.exception("Could not load the selected images")
+            self._finish_run(e)
+            return
+
+        # The flat-field median stacks images, so every image in a run must share one
+        # resolution: group by (sample, resolution) and segment each group separately.
+        groups = {}
+        exception = None
+        for image in images:
+            try:
+                with PIL.Image.open(image["path"]) as opened:
+                    size = opened.size
+            except Exception as e:
+                logger.exception(f"Could not open image {image['image_id']} at {image['path']}")
+                exception = e
+                continue
+            groups.setdefault((image["sample_id"], size), []).append(image)
+
+        sizes_per_sample = {}
+        for sample_id, size in groups:
+            sizes_per_sample.setdefault(sample_id, set()).add(size)
+
+        for (sample_id, size), group_images in groups.items():
+            if self._check_for_stop():
+                logger.info("Stop honored — skipping remaining groups")
+                break
+            sample = f"sample_{sample_id}"
+            if len(sizes_per_sample[sample_id]) > 1:
+                sample = f"{sample}_{size[0]}x{size[1]}"
+                logger.warning(
+                    f"Sample {sample_id} has several image resolutions, segmenting {sample} on its own"
+                )
+            try:
+                self._segment_sample_images(
+                    sample, size, group_images, ecotaxa_export, segmentationType
+                )
+            except Exception as e:
+                logger.exception(f"There was an error while segmenting {sample}")
+                exception = e
+        self._finish_run(exception)
+
+    def _segment_sample_images(self, sample, size, images, ecotaxa_export, segmentationType):
+        image_paths = [image["path"] for image in images]
+        missing = [p for p in image_paths if not os.path.isfile(p)]
+        if missing:
+            raise FileNotFoundError(f"Image files missing on disk: {missing[:5]}")
+
+        acquisition = f"{sample}_acq"
+        first = images[0]
+        width, height = size
+
+        self.__global_metadata = {
+            "sample_project": "PlanktoSense",
+            "sample_id": sample,
+            "sample_location": first["location"],
+            "sample_total_volume": first["volume"],
+            "acq_id": acquisition,
+            "acq_instrument": "PlanktoSense",
+            "acq_instrument_id": first["device_id"],
+            "acq_nb_frame": len(images),
+            "acq_camera_resolution": f"{width}x{height}",
+            "object_depth_min": first["depth"],
+            "object_depth_max": first["depth"],
+            "process_datetime": datetime.datetime.utcnow().isoformat(),
+            "process_uuid": self.__process_uuid,
+            "process_id": f"PlanktoSense_{sample}_{self.__process_id}",
+        }
+        try:
+            taken = datetime.datetime.fromisoformat(
+                first["sample_timestamp"].replace("Z", "+00:00")
+            )
+            self.__global_metadata["object_date"] = taken.strftime("%Y%m%d")
+            self.__global_metadata["object_time"] = taken.strftime("%H%M%S")
+        except (ValueError, AttributeError):
+            logger.warning(f"Unparseable sample timestamp {first['sample_timestamp']!r}")
+
+        # same naming rule as segment_path: acq_id starts with "<sample>_", so the suffix is "acq"
+        self.__archive_fn = os.path.join(self.__ecotaxa_path, f"ecotaxa_{sample}_acq.zip")
+        self.__working_rel_path = sample
+        self.__working_obj_path = os.path.join(self.__objects_root, sample)
+        self.__working_debug_path = os.path.join(self.__debug_objects_root, sample)
+        for path in (self.__working_obj_path, self.__working_debug_path):
+            os.makedirs(path, exist_ok=True)
+
+        # Segmentation type switch
+        if segmentationType in ("ML-segmentation", "both"):
+            from ML_segmenter import predict
+
+            predict.predict(image_paths)
+        if segmentationType in ("classic", "both"):
+            self._set_classic_process_metadata()
+            self._pipe(ecotaxa_export, image_paths)
 
     def segment_path(self, path, ecotaxa_export, segmentationType='classic'):
         """Starts the segmentation in the given path
@@ -887,36 +1041,11 @@ class SegmenterProcess(multiprocessing.Process):
         # switch case here -nedasbartkus
 
         if segmentationType == 'ML-segmentation' or segmentationType == 'both':
+            from ML_segmenter import predict
+
             predict.predict(path)
         if segmentationType == 'classic' or segmentationType == 'both':
-            self.__global_metadata["process_1st_operation"] = {
-                "type": "remove_background",
-                "parameters": {"type": "flat"},
-            }
-            self.__global_metadata["process_2nd_operation"] = {
-                "type": "simple_threshold",
-                "parameters": {"algorithm": "THRESH_TRIANGLE"},
-            }
-            self.__global_metadata["process_3rd_operation"] = {
-                "type": "remove_previous_mask" if self.__remove_previous_mask else "no_op",
-                "parameters": {},
-            }
-            self.__global_metadata["process_4th_operation"] = {
-                "type": "erode",
-                "parameters": {"kernel_size": 2, "kernel_shape": "rectangle"},
-            }
-            self.__global_metadata["process_5th_operation"] = {
-                "type": "dilate",
-                "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
-            }
-            self.__global_metadata["process_6th_operation"] = {
-                "type": "close",
-                "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
-            }
-            self.__global_metadata["process_7th_operation"] = {
-                "type": "erode",
-                "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
-            }
+            self._set_classic_process_metadata()
 
 
         # Define the name of the .zip file that will contain the images and the .tsv table for EcoTaxa.
@@ -941,6 +1070,7 @@ class SegmenterProcess(multiprocessing.Process):
         # os.path.relpath("/home/pi/data/img/2020-10-17/5/5","/home/pi/data/img/") => '2020-10-17/5/5'
 
         sample_path = os.path.relpath(self.__working_path, self.__img_path)
+        self.__working_rel_path = sample_path
 
         logger.debug(f"base obj path is {self.__objects_root}")
         logger.debug(f"sample path is {sample_path}")
@@ -981,73 +1111,72 @@ class SegmenterProcess(multiprocessing.Process):
 
     @logger.catch
     def treat_message(self):
-        last_message = {}
-        if self.segmenter_client.new_message_received():
-            logger.info("We received a new message")
-            last_message = self.segmenter_client.msg["payload"]
-            logger.debug(last_message)
-            self.segmenter_client.read_message()
+        if not self.segmenter_client.new_message_received():
+            return
+        logger.info("We received a new message")
+        last_message = self.segmenter_client.msg["payload"]
+        logger.debug(last_message)
+        self.segmenter_client.read_message()
 
+        action = last_message.get("action", "") if isinstance(last_message, dict) else ""
+        if action == "list_images":
+            # {"action":"list_images"}
+            self._publish_image_list()
+        elif action == "segment":
+            # {"action":"segment"} or {"action":"segment","image_ids":[1,2,3]}
+            self._handle_segment(last_message)
+        elif action == "stop":
+            logger.info("The segmentation has been interrupted.")
+            self.segmenter_client.client.publish("status/segmenter", '{"status":"Interrupted"}')
+        elif action == "update_config":
+            logger.error("We can't update the configuration while we are segmenting.")
+            self.segmenter_client.client.publish("status/segmenter", '{"status":"Busy"}')
+        elif action != "":
+            logger.warning(f"We did not understand the received request {last_message}")
 
-        if last_message["action"] == "ML-segment":
-            # run segmentation pipeline
+    def _publish_image_list(self):
+        """Publish the images in the database on status/segmenter/images"""
+        try:
+            payload = {"images": planktoscope.segmenter.database.list_images(self.__db_path)}
+        except Exception as e:
+            logger.exception("Could not list the images in the database")
+            payload = {"images": [], "error": str(e)}
+        self.segmenter_client.client.publish("status/segmenter/images", json.dumps(payload), qos=1)
 
-        elif "action" in last_message:
-            # If the command is "segment"
-            if last_message["action"] == "segment":
-                # {"action":"segment"}
-                if "settings" in last_message:
-                    settings = last_message["settings"]
+    def _handle_segment(self, message):
+        settings = message.get("settings", {})
+        # force rework of already done folder
+        force = settings.get("force", False)
+        # parse folders recursively starting from the given parameter
+        recursive = settings.get("recursive", True)
+        # generate ecotaxa output archive
+        ecotaxa_export = settings.get("ecotaxa", True)
+        # set segmentation to: classic / ML-segmentation / both
+        segmentationType = settings.get("segmentationType", "classic")
+        # keep debug images
+        self.__save_debug_img = settings.get("keep", True)
+        if "process_id" in settings:
+            self.__process_id = settings["process_id"]
+        self.__process_min_ESD = settings.get("process_min_ESD", 20)
+        self.__remove_previous_mask = settings.get("remove_previous_mask", False)
 
-                    # force rework of already done folder
-                    force = settings.get("force", False)
+        # Publish the status "Started" to via MQTT to Node-RED
+        self.segmenter_client.client.publish("status/segmenter", '{"status":"Started"}')
 
-                    # parse folders recursively starting from the given parameter
-                    recursive = settings.get("recursive", True)
+        image_ids = message.get("image_ids")
+        if image_ids is not None:
+            self.segment_images(image_ids, ecotaxa_export, segmentationType)
+            return
 
-                    # generate ecotaxa output archive
-                    ecotaxa_export = settings.get("ecotaxa", True)
-
-                    # set segmentation to: classic / machine learning / both
-                    # second argument is default value
-                    segmentationType = settings.get("segmentationType", "classic")
-
-                    # keep debug images
-                    self.__save_debug_img = settings.get("keep", True)
-
-                    if "process_id" in last_message["settings"]:
-                        self.__process_id = settings["process_id"]
-
-                    self.__process_min_ESD = settings.get("process_min_ESD", 20)
-
-                    self.__remove_previous_mask = settings.get("remove_previous_mask", False)
-
-                path = last_message["path"] if "path" in last_message else None
-
-                # Publish the status "Started" to via MQTT to Node-RED
-                self.segmenter_client.client.publish("status/segmenter", '{"status":"Started"}')
-                if path:
-                    if recursive:
-                        self.segment_all(path, force, ecotaxa_export, segmentationType)
-                    else:
-                        self.segment_list(path, force, ecotaxa_export, segmentationType)
-                else:
-                    self.segment_all(self.__img_path, force, ecotaxa_export, segmentationType)
-
-            elif last_message["action"] == "stop":
-                logger.info("The segmentation has been interrupted.")
-
-                # Publish the status "Interrupted" to via MQTT to Node-RED
-                self.segmenter_client.client.publish("status/segmenter", '{"status":"Interrupted"}')
-
-            elif last_message["action"] == "update_config":
-                logger.error("We can't update the configuration while we are segmenting.")
-
-                # Publish the status "Interrupted" to via MQTT to Node-RED
-                self.segmenter_client.client.publish("status/segmenter", '{"status":"Busy"}')
-
-            elif last_message["action"] != "":
-                logger.warning(f"We did not understand the received request {last_message}")
+        path = message.get("path")
+        if not path:
+            self.segment_all([self.__img_path], force, ecotaxa_export, segmentationType)
+            return
+        paths = [path] if isinstance(path, str) else path
+        if recursive:
+            self.segment_all(paths, force, ecotaxa_export, segmentationType)
+        else:
+            self.segment_list(paths, force, ecotaxa_export, segmentationType)
 
     ################################################################################
     # While loop for capturing commands from Node-RED
