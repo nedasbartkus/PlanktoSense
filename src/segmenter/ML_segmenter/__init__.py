@@ -1,4 +1,4 @@
 from ultralytics import YOLO
 
 # load model
-model = YOLO("PlanktoSeg-v1.rknn")
+model = YOLO("runs/segment/runs/practice-v2-2/weights/best.pt")
