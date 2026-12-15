@@ -242,339 +242,284 @@ export default function PlanktocamViewer() {
   const sharpness = () => Number(camera()?.sharpness ?? 0)
   const peak = () => Number(camera()?.peak ?? 0)
   const clipped = () => Number(camera()?.clipped_pct ?? 0)
-  const peakRatio = () => (peak() > 0 ? Math.min(1, sharpness() / peak()) : 0)
   const gainLabel = () =>
     camera()?.gain != null ? ` · gain ${Number(camera().gain).toFixed(1)}×` : ""
 
   return (
-    <div class={styles.root}>
-      <header class={styles.header}>
-        <h1>PlanktoCam · Live View &amp; TMC2209 Manual Test</h1>
-        <div class={styles.status}>
-          <span
-            class={styles.dot}
-            classList={{
-              [styles.live]: connection() === "live",
-              [styles.error]: connection() === "error",
-            }}
-          />
-          <span>
-            {connection() === "live"
-              ? "Live"
-              : connection() === "error"
-                ? "Stream offline / unreachable"
-                : "Connecting…"}
+    <>
+      <section class="metric-grid" aria-label="PlanktoCam camera metrics">
+        <article class="metric-card">
+          <span class="metric-label">Sharpness</span>
+          <strong class="metric-value">{sharpness().toFixed(1)}</strong>
+          <span class="metric-note">
+            Peak {peak().toFixed(1)} · clipped {clipped().toFixed(1)}%
           </span>
-        </div>
-      </header>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Exposure</span>
+          <strong class="metric-value">
+            {exposureLabel(camera()?.exposure_us)}
+          </strong>
+          <span class="metric-note">{gainLabel() || "Gain unavailable"}</span>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Camera state</span>
+          <strong class="metric-value">
+            {camera()?.zoom ?? zoom()}× · EV {camera()?.ev ?? 0}
+          </strong>
+          <span class="metric-note">
+            Source: {camera()?.source || "unknown"}
+          </span>
+        </article>
+      </section>
 
-      <main class={styles.main}>
-        <div class={styles.stage} ref={(element) => (stageRef = element)}>
-          <img
-            class={styles.stream}
-            src={streamSrc()}
-            alt="PlanktoCam live stream"
-            onLoad={() => setConnection("live")}
-            onError={() => setConnection("error")}
-            onClick={onStreamClick}
-          />
-        </div>
-
-        <aside class={styles.sidebar}>
-          <section class={styles.card}>
-            <h2>Automatic Camera Metrics</h2>
-            <div class={styles.metricTop}>
-              <div>
-                <div class={styles.msg}>Sharpness</div>
-                <div class={styles.bigNum}>{sharpness().toFixed(1)}</div>
-              </div>
-              <div class={styles.rightAlign}>
-                <div class={styles.msg}>
-                  Peak: <b>{peak().toFixed(1)}</b>
-                </div>
-                <div
-                  class={styles.msg}
-                  style={{ color: clipped() > 1 ? "var(--warn)" : "var(--muted)" }}
-                >
-                  Clipped: {clipped().toFixed(1)}%
-                </div>
-              </div>
-            </div>
-            <div class={styles.bar}>
-              <div
-                style={{
-                  width: `${peakRatio() * 100}%`,
-                  background:
-                    peak() > 0 && peakRatio() >= 0.97
-                      ? "var(--ok)"
-                      : "var(--warn)",
-                }}
-              />
-            </div>
-            <div class={styles.msg}>
-              Zoom {camera()?.zoom ?? zoom()}× · EV {camera()?.ev ?? 0} ·{" "}
-              {exposureLabel(camera()?.exposure_us)}
-              {gainLabel()}
-            </div>
-          </section>
-
-          <section class={styles.card}>
-            <h2>Camera Stream</h2>
-            <div>
-              <label class={styles.label} for="planktocam-stream-url">
-                Stream URL
-              </label>
-              <input
-                id="planktocam-stream-url"
-                class={styles.input}
-                type="text"
-                value={streamUrl()}
-                onInput={(event) => setStreamUrl(event.currentTarget.value)}
-              />
-            </div>
-            <div>
-              <div class={styles.label}>Zoom (or click stream to pan/zoom)</div>
-              <div class={styles.row}>
-                {[1, 2, 4].map((value) => (
-                  <button
-                    type="button"
-                    class={styles.button}
-                    classList={{ [styles.activeZoom]: zoom() === value }}
-                    disabled={busy()}
-                    onClick={() => selectZoom(value)}
-                  >
-                    {value}×
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div class={styles.row}>
-              <button class={styles.primary} onClick={reconnect}>
-                Reconnect
+      <div class="panel-grid">
+        <section class="panel">
+          <div class="panel-heading">
+            <h2>Camera stream</h2>
+          </div>
+          <div class={styles.stage} ref={(element) => (stageRef = element)}>
+            <img
+              class={styles.stream}
+              src={streamSrc()}
+              alt="PlanktoCam live stream"
+              onLoad={() => setConnection("live")}
+              onError={() => setConnection("error")}
+              onClick={onStreamClick}
+            />
+          </div>
+          <p class="muted">
+            Click the stream to pan/zoom. Zoom buttons and all camera controls are
+            handled by the backend.
+          </p>
+          <div class="control-row">
+            {[1, 2, 4].map((value) => (
+              <button
+                type="button"
+                classList={{ secondary: zoom() !== value }}
+                disabled={busy()}
+                onClick={() => selectZoom(value)}
+              >
+                {value}×
               </button>
-              <button onClick={toggleFullscreen}>Fullscreen</button>
-            </div>
+            ))}
+            <button class="secondary" onClick={reconnect}>
+              Reconnect
+            </button>
+            <button class="secondary" onClick={toggleFullscreen}>
+              Fullscreen
+            </button>
+          </div>
+          <div class="control-row">
             <button disabled={busy()} onClick={runAutoEv}>
               Auto-EV
             </button>
-            <button class={styles.capture} disabled={busy()} onClick={saveSnapshot}>
-              Save Snapshot to Rock 5B
+            <button disabled={busy()} onClick={saveSnapshot}>
+              Save snapshot
             </button>
-            <div class={styles.row}>
-              <button
-                class={styles.stop}
-                disabled={busy() || recording().recording}
-                onClick={startRecording}
-              >
-                Record Video
-              </button>
-              <button
-                disabled={busy() || !recording().recording}
-                onClick={stopRecording}
-              >
-                Stop Video
-              </button>
-            </div>
-            <div class={styles.msg}>{message()}</div>
-          </section>
-
-          <section class={styles.card}>
-            <h2>TMC2209 Actuator (/dev/ttyS2)</h2>
-            <div class={styles.grid2}>
-              <div>
-                <label class={styles.label} for="planktocam-addr">
-                  Driver
-                </label>
-                <select
-                  id="planktocam-addr"
-                  class={styles.input}
-                  value={motor().addr}
-                  onChange={(event) => setMotor("addr", event.currentTarget.value)}
-                >
-                  <option value="0x02">0x02 (U2)</option>
-                  <option value="0x01">0x01 (U1)</option>
-                </select>
-              </div>
-              <div>
-                <label class={styles.label} for="planktocam-mm">
-                  Distance (mm, optional)
-                </label>
-                <input
-                  id="planktocam-mm"
-                  class={styles.input}
-                  type="number"
-                  step="0.1"
-                  placeholder="e.g. 2.0"
-                  value={motor().mm}
-                  onInput={(event) => setMotor("mm", event.currentTarget.value)}
-                />
-              </div>
-              <div>
-                <label class={styles.label} for="planktocam-speed">
-                  Speed (VACTUAL)
-                </label>
-                <input
-                  id="planktocam-speed"
-                  class={styles.input}
-                  type="number"
-                  step="500"
-                  value={motor().speed}
-                  onInput={(event) => setMotor("speed", event.currentTarget.value)}
-                />
-              </div>
-              <div>
-                <label class={styles.label} for="planktocam-duration">
-                  Fallback Dur. (s)
-                </label>
-                <input
-                  id="planktocam-duration"
-                  class={styles.input}
-                  type="number"
-                  step="0.1"
-                  min="0.05"
-                  value={motor().duration}
-                  onInput={(event) =>
-                    setMotor("duration", event.currentTarget.value)
-                  }
-                />
-              </div>
-              <div>
-                <label class={styles.label} for="planktocam-irun">
-                  IRUN (0..31)
-                </label>
-                <input
-                  id="planktocam-irun"
-                  class={styles.input}
-                  type="number"
-                  min="0"
-                  max="31"
-                  value={motor().irun}
-                  onInput={(event) => setMotor("irun", event.currentTarget.value)}
-                />
-              </div>
-              <div>
-                <label class={styles.label} for="planktocam-ihold">
-                  IHOLD (0..31)
-                </label>
-                <input
-                  id="planktocam-ihold"
-                  class={styles.input}
-                  type="number"
-                  min="0"
-                  max="31"
-                  value={motor().ihold}
-                  onInput={(event) =>
-                    setMotor("ihold", event.currentTarget.value)
-                  }
-                />
-              </div>
-            </div>
-
-            <details class={styles.details}>
-              <summary>Kinematics (15 mm actuator defaults)</summary>
-              <div class={styles.grid3}>
-                <div>
-                  <label class={styles.label} for="planktocam-lead">
-                    Lead (mm/rev)
-                  </label>
-                  <input
-                    id="planktocam-lead"
-                    class={styles.input}
-                    type="number"
-                    step="0.05"
-                    value={motor().lead_mm}
-                    onInput={(event) =>
-                      setMotor("lead_mm", event.currentTarget.value)
-                    }
-                  />
-                </div>
-                <div>
-                  <label class={styles.label} for="planktocam-steps">
-                    Steps/Rev
-                  </label>
-                  <input
-                    id="planktocam-steps"
-                    class={styles.input}
-                    type="number"
-                    step="1"
-                    value={motor().steps_per_rev}
-                    onInput={(event) =>
-                      setMotor("steps_per_rev", event.currentTarget.value)
-                    }
-                  />
-                </div>
-                <div>
-                  <label class={styles.label} for="planktocam-mres">
-                    MRES (0..8)
-                  </label>
-                  <input
-                    id="planktocam-mres"
-                    class={styles.input}
-                    type="number"
-                    min="0"
-                    max="8"
-                    value={motor().mres}
-                    onInput={(event) => setMotor("mres", event.currentTarget.value)}
-                  />
-                </div>
-              </div>
-              <div class={styles.detailsRow}>
-                <label class={styles.label} for="planktocam-vactual-scale">
-                  VACTUAL Scale
-                </label>
-                <input
-                  id="planktocam-vactual-scale"
-                  class={styles.input}
-                  type="number"
-                  step="0.05"
-                  value={motor().vactual_scale}
-                  onInput={(event) =>
-                    setMotor("vactual_scale", event.currentTarget.value)
-                  }
-                />
-              </div>
-            </details>
-
-            <div class={styles.row}>
-              <button
-                disabled={motorBusy()}
-                onClick={() => callMotor("/api/motor/status")}
-              >
-                UART Status
-              </button>
-              <button
-                class={styles.stop}
-                disabled={motorBusy()}
-                onClick={() => callMotor("/api/motor/stop")}
-              >
-                Stop &amp; Disable
-              </button>
-            </div>
-            <div class={styles.row}>
-              <button
-                disabled={motorBusy()}
-                onClick={() => callMotor("/api/motor/nudge", { direction: "rev" })}
-              >
-                Nudge - (Rev)
-              </button>
-              <button
-                disabled={motorBusy()}
-                onClick={() => callMotor("/api/motor/nudge", { direction: "fwd" })}
-              >
-                Nudge + (Fwd)
-              </button>
-            </div>
             <button
-              class={styles.warn}
-              disabled={motorBusy()}
-              onClick={() => callMotor("/api/motor/run")}
+              class="outline"
+              disabled={busy() || recording().recording}
+              onClick={startRecording}
             >
-              Fwd / Pause / Rev Cycle
+              Record video
             </button>
-            <div class={styles.log}>{motorLog()}</div>
-          </section>
-        </aside>
-      </main>
-    </div>
+            <button
+              class="outline"
+              disabled={busy() || !recording().recording}
+              onClick={stopRecording}
+            >
+              Stop video
+            </button>
+          </div>
+          <p class="muted">{message()}</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <h2>Stream settings</h2>
+          </div>
+          <label for="planktocam-stream-url">Stream URL</label>
+          <input
+            id="planktocam-stream-url"
+            type="text"
+            value={streamUrl()}
+            onInput={(event) => setStreamUrl(event.currentTarget.value)}
+          />
+          <p class="muted">
+            The default URL is served by the backend. Reconnect reloads it with a
+            cache-buster.
+          </p>
+          <div class="status-row">
+            <span class="status-pill">
+              {recording().recording ? "Recording" : "Idle"}
+            </span>
+            <span class="muted">{recording().file || "No recording file"}</span>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>TMC2209 actuator</h2>
+          <span class="muted">/dev/ttyS2 · commands run through the backend</span>
+        </div>
+        <div class={styles.motorGrid}>
+          <div>
+            <label for="planktocam-addr">Driver</label>
+            <select
+              id="planktocam-addr"
+              value={motor().addr}
+              onChange={(event) => setMotor("addr", event.currentTarget.value)}
+            >
+              <option value="0x02">0x02 (U2)</option>
+              <option value="0x01">0x01 (U1)</option>
+            </select>
+          </div>
+          <div>
+            <label for="planktocam-mm">Distance (mm, optional)</label>
+            <input
+              id="planktocam-mm"
+              type="number"
+              step="0.1"
+              placeholder="e.g. 2.0"
+              value={motor().mm}
+              onInput={(event) => setMotor("mm", event.currentTarget.value)}
+            />
+          </div>
+          <div>
+            <label for="planktocam-speed">Speed (VACTUAL)</label>
+            <input
+              id="planktocam-speed"
+              type="number"
+              step="500"
+              value={motor().speed}
+              onInput={(event) => setMotor("speed", event.currentTarget.value)}
+            />
+          </div>
+          <div>
+            <label for="planktocam-duration">Fallback duration (s)</label>
+            <input
+              id="planktocam-duration"
+              type="number"
+              step="0.1"
+              min="0.05"
+              value={motor().duration}
+              onInput={(event) =>
+                setMotor("duration", event.currentTarget.value)
+              }
+            />
+          </div>
+          <div>
+            <label for="planktocam-irun">IRUN (0..31)</label>
+            <input
+              id="planktocam-irun"
+              type="number"
+              min="0"
+              max="31"
+              value={motor().irun}
+              onInput={(event) => setMotor("irun", event.currentTarget.value)}
+            />
+          </div>
+          <div>
+            <label for="planktocam-ihold">IHOLD (0..31)</label>
+            <input
+              id="planktocam-ihold"
+              type="number"
+              min="0"
+              max="31"
+              value={motor().ihold}
+              onInput={(event) => setMotor("ihold", event.currentTarget.value)}
+            />
+          </div>
+        </div>
+
+        <details>
+          <summary>Kinematics (15 mm actuator defaults)</summary>
+          <div class={styles.motorGrid}>
+            <div>
+              <label for="planktocam-lead">Lead (mm/rev)</label>
+              <input
+                id="planktocam-lead"
+                type="number"
+                step="0.05"
+                value={motor().lead_mm}
+                onInput={(event) =>
+                  setMotor("lead_mm", event.currentTarget.value)
+                }
+              />
+            </div>
+            <div>
+              <label for="planktocam-steps">Steps/rev</label>
+              <input
+                id="planktocam-steps"
+                type="number"
+                step="1"
+                value={motor().steps_per_rev}
+                onInput={(event) =>
+                  setMotor("steps_per_rev", event.currentTarget.value)
+                }
+              />
+            </div>
+            <div>
+              <label for="planktocam-mres">MRES (0..8)</label>
+              <input
+                id="planktocam-mres"
+                type="number"
+                min="0"
+                max="8"
+                value={motor().mres}
+                onInput={(event) => setMotor("mres", event.currentTarget.value)}
+              />
+            </div>
+            <div>
+              <label for="planktocam-vactual-scale">VACTUAL scale</label>
+              <input
+                id="planktocam-vactual-scale"
+                type="number"
+                step="0.05"
+                value={motor().vactual_scale}
+                onInput={(event) =>
+                  setMotor("vactual_scale", event.currentTarget.value)
+                }
+              />
+            </div>
+          </div>
+        </details>
+
+        <div class="control-row">
+          <button disabled={motorBusy()} onClick={() => callMotor("/api/motor/status")}>
+            UART status
+          </button>
+          <button
+            class="outline"
+            disabled={motorBusy()}
+            onClick={() => callMotor("/api/motor/stop")}
+          >
+            Stop &amp; disable
+          </button>
+          <button
+            disabled={motorBusy()}
+            onClick={() => callMotor("/api/motor/nudge", { direction: "rev" })}
+          >
+            Nudge −
+          </button>
+          <button
+            disabled={motorBusy()}
+            onClick={() => callMotor("/api/motor/nudge", { direction: "fwd" })}
+          >
+            Nudge +
+          </button>
+          <button
+            class="secondary"
+            disabled={motorBusy()}
+            onClick={() => callMotor("/api/motor/run")}
+          >
+            Fwd / pause / rev cycle
+          </button>
+        </div>
+        <pre class={styles.log}>{motorLog()}</pre>
+      </section>
+    </>
   )
 }
