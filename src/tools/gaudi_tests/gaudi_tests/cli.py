@@ -13,8 +13,11 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from . import prompts
+from .camera import CameraError
 from .prompts import Aborted
 from .run import Run, Status
+from .session import MissingPrerequisite
 
 DEFAULT_RESULTS = Path(__file__).resolve().parents[1] / "results"
 
@@ -72,6 +75,12 @@ def _common(save_raw: bool = True) -> argparse.ArgumentParser:
     )
     if save_raw:
         g.add_argument("--save-raw", action="store_true", help="also save raw frames as .npz")
+    g.add_argument(
+        "--countdown",
+        type=int,
+        default=5,
+        help="seconds between pressing Enter and the start of a capture (default 5)",
+    )
     return p
 
 
@@ -222,7 +231,7 @@ def command_defaults(
 ) -> argparse.Namespace:
     """Default options of ``name``, with the common options taken from ``base`` (for ``all``)."""
     args = parser.parse_args([name])
-    for key in ("device", "results_dir", "from_run", "save_raw"):
+    for key in ("device", "results_dir", "from_run", "save_raw", "countdown"):
         if hasattr(base, key) and hasattr(args, key):
             setattr(args, key, getattr(base, key))
     return args
@@ -243,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     args.parser = parser
+    prompts.countdown_s = max(0, int(getattr(args, "countdown", prompts.countdown_s)))
     try:
         handler = load_command(args.command)
     except NotImplementedError as e:
@@ -255,6 +265,11 @@ def main(argv: list[str] | None = None) -> int:
     except Aborted as e:
         print(f"\naborted: {e}", file=sys.stderr)
         return 130
+    except (CameraError, MissingPrerequisite) as e:
+        # ControlError included: a control that does not stick is a FAIL, never ignored.
+        print(f"\nFAIL: {e}", file=sys.stderr)
+        run.section(args.command, args.command, Status.FAIL, f"{type(e).__name__}: {e}")
+        return 1
     except KeyboardInterrupt:
         print("\naborted (Ctrl-C); partial results are in the run folder", file=sys.stderr)
         return 130

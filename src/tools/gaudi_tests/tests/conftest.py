@@ -8,6 +8,7 @@ import pytest
 from gaudi_tests.camera import parse_controls
 
 FIXTURES = Path(__file__).parent / "fixtures"
+RNG = np.random.default_rng(0)
 
 
 def fixture_text(name: str) -> str:
@@ -76,12 +77,14 @@ class FakeV4L2:
 class FakeCapture:
     """Minimal ``cv2.VideoCapture`` (V4L2 backend) delivering synthetic frames."""
 
-    def __init__(self, frames_fn=None, accept=("YUYV", 1280, 800), fps=10.0) -> None:
+    def __init__(self, frames_fn=None, accept=("YUYV", 1280, 800), fps=10.0, v4l2=None) -> None:
+        """``accept=None``: take any requested mode (and tell ``v4l2``, a FakeV4L2)."""
         import cv2
 
         self.cv2 = cv2
         self.props: dict[int, float] = {}
-        self.accept = accept
+        self.fixed = accept
+        self.v4l2 = v4l2
         self.max_fps = fps
         self.frames_fn = frames_fn
         self.released = False
@@ -91,8 +94,22 @@ class FakeCapture:
     def isOpened(self) -> bool:  # noqa: N802 (OpenCV API)
         return True
 
+    @property
+    def accept(self) -> tuple[str, int, int]:
+        if self.fixed is not None:
+            return self.fixed
+        cv2, p = self.cv2, self.props
+        fourcc = int(p.get(cv2.CAP_PROP_FOURCC, 0)).to_bytes(4, "little").decode()
+        return (
+            fourcc,
+            int(p.get(cv2.CAP_PROP_FRAME_WIDTH, 0)),
+            int(p.get(cv2.CAP_PROP_FRAME_HEIGHT, 0)),
+        )
+
     def set(self, prop: int, value: float) -> bool:
         self.props[prop] = value
+        if self.v4l2 is not None:
+            self.v4l2.fmt = self.accept
         return True
 
     def get(self, prop: int) -> float:
@@ -113,8 +130,9 @@ class FakeCapture:
             return self.frames_fn(self.reads)
         if self.accept[0] == "YUYV" and not self.props.get(self.cv2.CAP_PROP_CONVERT_RGB, 1):
             f = np.full((h, w, 2), 128, np.uint8)
+            f[..., 0] = 60 + RNG.integers(0, 3, (h, w), dtype=np.uint8)  # noisy luma
             return f
-        return np.zeros((h, w, 3), np.uint8)
+        return 100 + RNG.integers(0, 3, (h, w, 3), dtype=np.uint8)
 
     def read(self):
         self.reads += 1
@@ -126,6 +144,14 @@ class FakeCapture:
 
     def release(self) -> None:
         self.released = True
+
+
+@pytest.fixture(autouse=True)
+def _no_countdown_sleep(monkeypatch):
+    """The capture countdown would sleep 5 s per prompt; tests skip the waiting."""
+    from gaudi_tests import prompts
+
+    monkeypatch.setattr(prompts, "sleep_fn", lambda _s: None)
 
 
 @pytest.fixture
@@ -143,3 +169,135 @@ def camera_node(tmp_path: Path) -> Path:
     link = dev / "v4l" / "by-id" / "usb-Suyin_HD_Camera_200910120001-video-index0"
     link.symlink_to("../../video0")
     return link
+
+
+class FakeRig:
+    """Fake camera behind ``Camera(path)``: one FakeV4L2 + captures that accept any mode."""
+
+    def __init__(self, link: Path, frames_fn=None) -> None:
+        from gaudi_tests.camera import V4L2Ctl
+
+        self.link = link
+        self.v4l2 = FakeV4L2("video0")
+        self.ctl = V4L2Ctl("/dev/video0", runner=self.v4l2)
+        self.frames_fn = frames_fn
+        self.captures: list[FakeCapture] = []
+
+    def camera(self, path):
+        from gaudi_tests.camera import Camera
+
+        def factory(_node):
+            cap = FakeCapture(self.frames_fn, accept=None, v4l2=self.v4l2, fps=60.0)
+            self.captures.append(cap)
+            return cap
+
+        return Camera(path, ctl=self.ctl, capture_factory=factory)
+
+    def device(self):
+        from gaudi_tests.camera import parse_formats, parse_info
+        from gaudi_tests.devices import VideoDevice
+
+        return VideoDevice(
+            node=Path("/dev/video0"),
+            identity=parse_info(self.v4l2.info),
+            by_id=[self.link],
+            removable="removable",
+            usb_id="1e45:8022",
+            formats=parse_formats(fixture_text("video0_formats.txt")),
+            controls=dict(self.v4l2.controls),
+            score=6,
+        )
+
+
+@pytest.fixture
+def rig(camera_node, monkeypatch, tmp_path):
+    """Patch every module that opens cameras to use the fake rig; auto-confirm prompts."""
+    import gaudi_tests.session as session
+    from gaudi_tests import prompts
+
+    r = FakeRig(camera_node)
+    dev = r.device()
+    monkeypatch.setattr(session, "scan", lambda: [dev])
+    monkeypatch.setattr(session.choose_device, "__defaults__", (lambda: [dev],))
+    monkeypatch.setattr(session, "Camera", r.camera)
+    monkeypatch.setattr(prompts, "input_fn", lambda _prompt: "y")
+    for mod in ("controls", "fmt"):
+        module = __import__(f"gaudi_tests.commands.{mod}", fromlist=["Camera"])
+        monkeypatch.setattr(module, "Camera", r.camera)
+    return r
+
+
+class Scene:
+    """Synthetic spectrometer image that reacts to the fake camera's controls.
+
+    A white-LED-like spectrum: B peak at 25 %, G at 50 %, R at 75 % of the width (mirrored if
+    ``blue_left`` is False), in rows ``rows``. Signal scales with exposure (linear, optional
+    gamma); the dark offset follows ``brightness`` (1 + brightness / 4 DN, clipped at 0) plus
+    Gaussian noise. ``covered=True`` = fiber covered (dark frame).
+    """
+
+    def __init__(
+        self,
+        rig,
+        h=120,
+        w=320,
+        rows=(50, 60),
+        blue_left=True,
+        level=120.0,
+        noise=1.0,
+        gamma=1.0,
+        seed=0,
+    ):
+        self.rig, self.h, self.w, self.rows = rig, h, w, rows
+        self.level, self.noise, self.gamma = level, noise, gamma
+        self.covered = False
+        self.rng = np.random.default_rng(seed)
+        x = np.arange(w) / w
+        centres = (0.25, 0.5, 0.75) if blue_left else (0.75, 0.5, 0.25)
+        self.cols = np.stack([np.exp(-0.5 * ((x - c) / 0.08) ** 2) for c in centres], axis=-1)
+        self.row_w = np.zeros(h)
+        self.row_w[rows[0] : rows[1]] = 1.0
+
+    def clean(self, exposure=None) -> np.ndarray:
+        """Expected (noise-free, unclipped) BGR float image."""
+        v = self.rig.v4l2.values
+        exposure = v["exposure_time_absolute"] if exposure is None else exposure
+        offset = 1.0 + v.get("brightness", 0) / 4.0
+        img = np.full((self.h, self.w, 3), offset)
+        if not self.covered:
+            sig = self.level * exposure / 100.0 * self.row_w[:, None, None] * self.cols[None]
+            img = img + 255.0 * (sig / 255.0) ** (1 / self.gamma)
+        return img
+
+    def __call__(self, _i) -> np.ndarray:
+        img = self.clean() + self.rng.normal(0, self.noise, (self.h, self.w, 3))
+        return np.clip(np.rint(img), 0, 255).astype(np.uint8)
+
+
+def save_settings(run, rig, fourcc="MJPG", w=320, h=120, fps=30.0, **overrides):
+    from gaudi_tests.camera import CameraSettings
+
+    controls = {n: v for n, v in rig.v4l2.values.items() if rig.v4l2.controls[n].settable}
+    controls |= {
+        "auto_exposure": 1,
+        "white_balance_automatic": 0,
+        "gamma": 100,
+        "exposure_time_absolute": 100,
+        **overrides,
+    }
+    CameraSettings(str(rig.link), "/dev/video0", "HD Camera", fourcc, w, h, fps, controls).save(
+        run.path("camera_settings.json")
+    )
+
+
+def parse(*argv):
+    from gaudi_tests.cli import build_parser
+
+    return build_parser().parse_args(list(argv))
+
+
+@pytest.fixture
+def scene(rig):
+    s = Scene(rig)
+    rig.frames_fn = s
+    return s

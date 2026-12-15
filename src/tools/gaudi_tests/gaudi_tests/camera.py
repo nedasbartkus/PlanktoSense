@@ -435,6 +435,27 @@ def lock_plan(
     return LockPlan(tuple(targets), missing, unmanaged)
 
 
+#: Switches that hide or override other controls: always set these first.
+AUTO_SWITCHES = (
+    "auto_exposure",
+    "exposure_dynamic_framerate",
+    "gain_automatic",
+    "autogain",
+    "white_balance_automatic",
+    "focus_automatic_continuous",
+    "backlight_compensation",
+    "power_line_frequency",
+)
+
+
+def ordered_targets(values: dict[str, int], reason: str = "saved setting") -> list[ControlTarget]:
+    """Saved control values as targets, automatic switches first (e.g. re-applying
+    ``camera_settings.json``)."""
+    autos = [n for n in AUTO_SWITCHES if n in values]
+    rest = [n for n in values if n not in AUTO_SWITCHES]
+    return [ControlTarget(n, int(values[n]), reason) for n in autos + rest]
+
+
 # ------------------------------------------------------------------------------ device path
 
 

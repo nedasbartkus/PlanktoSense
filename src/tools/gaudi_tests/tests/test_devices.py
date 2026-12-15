@@ -30,8 +30,11 @@ def build_tree(root: Path) -> tuple[Path, Path]:
         (by_id / f"{SUYIN}{i}").symlink_to(f"../../video{n}")
     for i, n in enumerate((2, 3)):
         (by_id / f"{AZUREWAVE}{i}").symlink_to(f"../../video{n}")
-    usb = {0: ("1-2", "removable", "1e45", "8022"), 2: ("1-4", "fixed", "13d3", "56ff")}
-    for base, (port, removable, vid, pid) in usb.items():
+    usb = {
+        0: ("1-2", "removable", "1e45", "8022", "HD Camera: HD Camera"),
+        2: ("1-4", "fixed", "13d3", "56ff", "USB2.0 HD UVC WebCam: USB2.0 HD"),
+    }
+    for base, (port, removable, vid, pid, name) in usb.items():
         usb_dir = sys / "devices" / "usb1" / port
         for k in (0, 1):
             iface = usb_dir / f"{port}:1.{k}"
@@ -39,6 +42,7 @@ def build_tree(root: Path) -> tuple[Path, Path]:
             cls = sys / "class" / "video4linux" / f"video{base + k}"
             cls.mkdir(parents=True)
             (cls / "device").symlink_to(iface)
+            (cls / "name").write_text(name + "\n")
         (usb_dir / "removable").write_text(removable + "\n")
         (usb_dir / "idVendor").write_text(vid + "\n")
         (usb_dir / "idProduct").write_text(pid + "\n")
@@ -47,7 +51,9 @@ def build_tree(root: Path) -> tuple[Path, Path]:
 
 def fake_factory(node: Path) -> V4L2Ctl:
     n = int(node.name.removeprefix("video"))
-    fake = FakeV4L2("video0" if n < 2 else "video2")
+    if n >= 2:
+        raise AssertionError(f"built-in webcam {node} must never be opened")
+    fake = FakeV4L2("video0")
     if n % 2 == 1:  # metadata node
         fake.info = (Path(__file__).parent / "fixtures" / "video1_info.txt").read_text()
     return V4L2Ctl(node, runner=fake)
@@ -81,7 +87,10 @@ def test_scan_finds_gaudi_not_webcam(laptop):
     assert not by_node["video1"].identity.is_capture
     assert by_node["video1"].formats == []  # metadata nodes are not queried further
     assert by_node["video0"].score > 0 > by_node["video2"].score
-    assert any("built-in" in r for r in by_node["video2"].reasons)
+    webcam = by_node["video2"]
+    assert webcam.builtin and webcam.raw == {} and webcam.controls == {}
+    assert webcam.name == "USB2.0 HD UVC WebCam: USB2.0 HD"  # from sysfs
+    assert any("not opened" in r for r in webcam.reasons)
     gaudi = pick_gaudi(found)
     assert gaudi is by_node["video0"]
     assert gaudi.path == dev / "v4l" / "by-id" / f"{SUYIN}0"
@@ -127,12 +136,21 @@ def test_choose_device_declined(laptop, tmp_path, monkeypatch):
         choose_device(ns(), Run(tmp_path / "results"), scan_fn=lambda: found)
 
 
-def test_choose_explicit_webcam_warns(laptop, tmp_path, monkeypatch, capsys):
+def test_choose_builtin_webcam_refused(laptop, tmp_path):
     found, dev = laptop
-    answers(monkeypatch, "y")
-    chosen = choose_device(ns(device=str(dev / "video2")), Run(tmp_path / "r"), lambda: found)
-    assert chosen.node.name == "video2"
-    assert "built-in webcam" in capsys.readouterr().out
+    link = dev / "v4l" / "by-id" / f"{AZUREWAVE}0"
+    for device in (dev / "video2", link):
+        with pytest.raises(CameraError, match="built-in"):
+            choose_device(ns(device=str(device)), Run(tmp_path / "r"), lambda: found)
+
+
+def test_builtin_by_name_even_if_removable_unknown():
+    from gaudi_tests.devices import is_builtin
+
+    assert is_builtin("unknown", ["Integrated Camera"])
+    assert is_builtin("fixed", ["HD Camera"])
+    assert not is_builtin("removable", ["HD Camera: HD Camera"])
+    assert not is_builtin("unknown", ["HD Camera: HD Camera"])  # e.g. behind a USB hub
 
 
 def test_choose_metadata_node_or_bare_index_refused(laptop, tmp_path):

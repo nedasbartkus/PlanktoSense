@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright PlanktoSense contributors, based on the PlanktoScope project.
-"""Find video devices and guess which one is the Gaudi Labs camera (not the built-in webcam)."""
+"""Find video devices and guess which one is the Gaudi Labs camera.
+
+Built-in cameras (USB ``removable`` = ``fixed`` in sysfs, or a name like "WebCam") are never
+opened, not even by ``v4l2-ctl --info``: they are identified from sysfs only and refused.
+"""
 
 import os
 import re
@@ -36,6 +40,8 @@ class VideoDevice:
     raw: dict[str, str] = field(default_factory=dict)  # v4l2-ctl output, for the run folder
     score: int = 0
     reasons: list[str] = field(default_factory=list)
+    #: Built into the laptop: listed from sysfs, never opened.
+    builtin: bool = False
 
     @property
     def path(self) -> Path:
@@ -55,6 +61,7 @@ class VideoDevice:
             "driver": self.identity.driver,
             "bus_info": self.identity.bus_info,
             "capture": self.identity.is_capture,
+            "builtin": self.builtin,
             "removable": self.removable,
             "usb_id": self.usb_id,
             "score": self.score,
@@ -103,8 +110,16 @@ def _read(p: Path) -> str:
         return ""
 
 
+def is_builtin(removable: str, names: list[str]) -> bool:
+    """A camera built into the laptop: fixed USB port, or a webcam-like name."""
+    text = " ".join(names).lower()
+    return removable == "fixed" or any(h in text for h in BUILTIN_HINTS)
+
+
 def score_device(dev: VideoDevice) -> tuple[int, list[str]]:
     """Heuristic "is this the Gaudi camera?" score with the reasons (higher = more likely)."""
+    if dev.builtin:
+        return -100, ["built-in camera: not opened (only USB cameras are used)"]
     if not dev.identity.is_capture:
         return -100, ["not a video capture node"]
     score, reasons = 0, []
@@ -135,18 +150,26 @@ def scan(
     sys_root: Path = Path("/sys"),
     ctl_factory: Callable[[Path], V4L2Ctl] = V4L2Ctl,
 ) -> list[VideoDevice]:
-    """All ``/dev/videoN`` nodes with identity; formats and controls for capture nodes."""
+    """All ``/dev/videoN`` nodes; identity, formats and controls of non-built-in cameras."""
     links = by_id_links(dev_root)
     devices: list[VideoDevice] = []
     for node in sorted(dev_root.glob("video[0-9]*"), key=_node_number):
+        removable, usb_id = usb_info(node, sys_root)
+        sys_name = _read(sys_root / "class" / "video4linux" / node.name / "name")
+        by_id = links.get(node, [])
+        if is_builtin(removable, [sys_name, *(p.name for p in by_id)]):
+            dev = VideoDevice(node, DeviceIdentity(card=sys_name), by_id, removable, usb_id)
+            dev.builtin = True
+            dev.score, dev.reasons = score_device(dev)
+            devices.append(dev)
+            continue
         ctl = ctl_factory(node)
         try:
             info_text = ctl.raw("--info")
         except CameraError:
             continue
-        dev = VideoDevice(node=node, identity=parse_info(info_text), by_id=links.get(node, []))
+        dev = VideoDevice(node, parse_info(info_text), by_id, removable, usb_id)
         dev.raw["info"] = info_text
-        dev.removable, dev.usb_id = usb_info(node, sys_root)
         if dev.identity.is_capture:
             dev.raw["formats"] = ctl.raw("--list-formats-ext")
             dev.raw["controls"] = ctl.raw("-L")

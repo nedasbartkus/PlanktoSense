@@ -21,6 +21,12 @@ def format_summary(formats: list[FormatMode]) -> list[str]:
     return [f"{k}: {', '.join(v)}" for k, v in by_fourcc.items()]
 
 
+def _kind(d: VideoDevice) -> str:
+    if d.builtin:
+        return "built-in (not opened)"
+    return "capture" if d.identity.is_capture else "metadata"
+
+
 def run(
     args: argparse.Namespace, run: Run, scan_fn: Callable[[], list[VideoDevice]] = scan
 ) -> Status:
@@ -53,13 +59,13 @@ def run(
     run.write_json("devices.json", [d.to_dict() for d in found])
 
     body = md_table(
-        ["node", "path", "name", "capture", "USB", "score", "Gaudi?"],
+        ["node", "path", "name", "kind", "USB", "score", "Gaudi?"],
         [
             (
                 d.node,
                 d.path,
                 d.name,
-                "yes" if d.identity.is_capture else "no (metadata)",
+                _kind(d),
                 f"{d.usb_id} {d.removable}",
                 d.score,
                 "**probably**" if d is flagged else "",

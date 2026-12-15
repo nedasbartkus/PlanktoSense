@@ -96,7 +96,7 @@ def test_open_and_grab_yuyv(camera_node, fake_v4l2):
     frames = cam.grab(3)
     assert frames.bgr.shape == (3, 800, 1280, 3) and frames.bgr.dtype == np.uint8
     assert frames.y is not None and frames.y.shape == (3, 800, 1280)
-    assert np.all(frames.y == 128)
+    assert frames.y.min() >= 60 and frames.y.max() <= 62
     # Neutral chroma -> gray BGR, identical in all channels.
     assert np.all(frames.bgr[..., 0] == frames.bgr[..., 2])
     cam.flush(4)
