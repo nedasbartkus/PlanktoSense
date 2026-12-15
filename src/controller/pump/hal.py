@@ -77,6 +77,10 @@ class RealPump(PumpHAL):
         self.driver.probe()
         self._until = 0.0
 
+    def configure(self, steps_per_ml: float, max_speed: float) -> None:
+        super().configure(steps_per_ml, max_speed)
+        self.driver.configure_driver()
+
     def move(self, direction: str, volume: float, flowrate: float) -> float:
         if direction not in ("FORWARD", "BACKWARD"):
             raise ValueError("direction must be FORWARD or BACKWARD")
@@ -85,8 +89,10 @@ class RealPump(PumpHAL):
         if flowrate > self.max_speed:
             flowrate = self.max_speed
         duration = volume / flowrate * 60
-        steps_per_second = flowrate * self.steps_per_ml / 60
-        velocity = velocity_value(steps_per_second, self.driver.clock_hz)
+        microsteps_per_second = (
+            flowrate * self.steps_per_ml * self.driver.microsteps_per_full_step / 60
+        )
+        velocity = velocity_value(microsteps_per_second, self.driver.clock_hz)
         if velocity == 0:
             raise ValueError("requested flowrate is below the TMC2209's minimum velocity")
         if direction == "BACKWARD":

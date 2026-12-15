@@ -4,14 +4,22 @@
 
 import os
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
 SYNC = 0x05
+MASTER_ADDRESS = 0xFF
+REG_GCONF = 0x00
 REG_IFCNT = 0x02
+REG_IHOLD_IRUN = 0x10
 REG_VACTUAL = 0x22
+REG_CHOPCONF = 0x6C
 DEFAULT_CLOCK_HZ = 12_000_000
+DEFAULT_IRUN = 5
+DEFAULT_IHOLD = 2
+DEFAULT_MRES = 4
 
 
 def crc8(data: bytes) -> int:
@@ -90,6 +98,7 @@ class TMC2209:
         self.clock_hz = clock_hz
         self.serial = serial.Serial(port, baudrate=baudrate, timeout=0.05, write_timeout=0.1)
         self._operation_lock = threading.Lock()
+        self._microstep_resolution = DEFAULT_MRES
 
     def _send(self, frame: bytes) -> None:
         self.serial.reset_input_buffer()
@@ -102,6 +111,12 @@ class TMC2209:
         frame = body + bytes((crc8(body),))
         with _shared_bus_lock():
             self._send(frame)
+            time.sleep(0.005)
+            self.serial.read(len(frame))
+
+    @property
+    def microsteps_per_full_step(self) -> int:
+        return 1 << self._microstep_resolution
 
     def read_register(self, register: int) -> int:
         body = bytes((SYNC, self.address, register & 0x7F))
@@ -116,7 +131,7 @@ class TMC2209:
             if (
                 len(candidate) == 8
                 and candidate[0] == SYNC
-                and candidate[1] == self.address
+                and candidate[1] == MASTER_ADDRESS
                 and candidate[2] == (register & 0x7F)
                 and crc8(candidate[:-1]) == candidate[-1]
             ):
@@ -132,15 +147,33 @@ class TMC2209:
             self.serial.close()
             raise
 
+    def configure_driver(
+        self, irun: int = DEFAULT_IRUN, ihold: int = DEFAULT_IHOLD, mres: int = DEFAULT_MRES
+    ) -> None:
+        """Apply the working current and chopper settings from the manual motor test."""
+        if not 0 <= irun <= 31 or not 0 <= ihold <= 31:
+            raise ValueError("TMC2209 IRUN and IHOLD must be in range 0..31")
+        if not 0 <= mres <= 8:
+            raise ValueError("TMC2209 MRES must be in range 0..8")
+
+        with self._operation_lock:
+            self._microstep_resolution = mres
+            self.write_register(REG_GCONF, (1 << 6) | (1 << 7))
+            self.write_register(REG_IHOLD_IRUN, (4 << 16) | (irun << 8) | ihold)
+            self.write_register(REG_CHOPCONF, (mres << 24) | 3)
+
     def set_velocity(self, value: int) -> None:
         if not -(1 << 23) <= value < (1 << 23):
             raise ValueError("VACTUAL must be a signed 24-bit value")
         with self._operation_lock:
+            if value:
+                self.write_register(REG_CHOPCONF, (self._microstep_resolution << 24) | 3)
             self.write_register(REG_VACTUAL, value)
 
     def stop(self) -> None:
         with self._operation_lock:
             self.write_register(REG_VACTUAL, 0)
+            self.write_register(REG_CHOPCONF, self._microstep_resolution << 24)
 
     def close(self) -> None:
         try:

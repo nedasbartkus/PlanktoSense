@@ -74,6 +74,10 @@ class RealFocus(FocusHAL):
         self.driver.probe()
         self._until = 0.0
 
+    def configure(self, steps_per_mm: float, max_speed: float) -> None:
+        super().configure(steps_per_mm, max_speed)
+        self.driver.configure_driver()
+
     def move(self, direction: str, distance: float, speed: float) -> float:
         if direction not in ("UP", "DOWN"):
             raise ValueError("direction must be UP or DOWN")
@@ -82,7 +86,8 @@ class RealFocus(FocusHAL):
         if speed > self.max_speed:
             speed = self.max_speed
         duration = distance / speed
-        velocity = velocity_value(speed * self.steps_per_mm, self.driver.clock_hz)
+        microsteps_per_mm = self.steps_per_mm * self.driver.microsteps_per_full_step
+        velocity = velocity_value(speed * microsteps_per_mm, self.driver.clock_hz)
         if velocity == 0:
             raise ValueError("requested focus speed is below the TMC2209's minimum velocity")
         if direction == "DOWN":

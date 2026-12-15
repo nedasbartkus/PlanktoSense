@@ -8,7 +8,7 @@ from planktosense_common.testing import attach_fake_client, contract_violations
 
 import helpers
 import time
-from motor.tmc2209 import TMC2209
+from motor.tmc2209 import TMC2209, velocity_value
 from pump.hal import MockPump, RealPump
 from pump.main import PumpService
 
@@ -81,13 +81,18 @@ def test_real_hal_requires_explicit_driver_address(monkeypatch):
 def test_real_pump_uses_timed_signed_velocity(monkeypatch):
     class FakeDriver:
         clock_hz = 12_000_000
+        microsteps_per_full_step = 16
 
         def __init__(self):
             self.velocities = []
             self.stops = 0
+            self.driver_configured = False
 
         def probe(self):
             pass
+
+        def configure_driver(self):
+            self.driver_configured = True
 
         def set_velocity(self, velocity):
             self.velocities.append(velocity)
@@ -109,8 +114,9 @@ def test_real_pump_uses_timed_signed_velocity(monkeypatch):
 
     pump = RealPump()
     pump.configure(100, 20)
+    assert driver.driver_configured
     assert pump.move("BACKWARD", 1, 10) == 6
-    assert driver.velocities[0] < 0
+    assert driver.velocities[0] == -velocity_value(10 * 100 * 16 / 60, 12_000_000)
     assert not pump.at_goal()
     now[0] = 7
     assert pump.at_goal()
