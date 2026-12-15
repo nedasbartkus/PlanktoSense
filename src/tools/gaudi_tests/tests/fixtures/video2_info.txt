@@ -1,0 +1,33 @@
+Driver Info:
+	Driver name      : uvcvideo
+	Card type        : USB2.0 HD UVC WebCam: USB2.0 HD
+	Bus info         : usb-0000:08:00.4-4
+	Driver version   : 7.3.8
+	Capabilities     : 0x84a00001
+		Video Capture
+		Metadata Capture
+		Streaming
+		Extended Pix Format
+		Device Capabilities
+	Device Caps      : 0x04200001
+		Video Capture
+		Streaming
+		Extended Pix Format
+Media Driver Info:
+	Driver name      : uvcvideo
+	Model            : USB2.0 HD UVC WebCam: USB2.0 HD
+	Serial           : 0x0001
+	Bus info         : usb-0000:08:00.4-4
+	Media version    : 7.3.8
+	Hardware revision: 0x00001852 (6226)
+	Driver version   : 7.3.8
+Interface Info:
+	ID               : 0x03000002
+	Type             : V4L Video
+Entity Info:
+	ID               : 0x00000001 (1)
+	Name             : USB2.0 HD UVC WebCam: USB2.0 HD
+	Function         : V4L2 I/O
+	Flags            : default
+	Pad 0x01000007   : 0: Sink
+	  Link 0x02000013: from remote pad 0x100000a of entity 'Extension 6' (Video Pixel Formatter): Data, Enabled, Immutable

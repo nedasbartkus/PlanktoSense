@@ -1,0 +1,5 @@
+brightness: 0
+gamma: 400
+white_balance_automatic: 1
+auto_exposure: 3 (Aperture Priority Mode)
+exposure_time_absolute: 166
