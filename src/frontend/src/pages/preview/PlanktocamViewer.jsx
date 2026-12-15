@@ -1,402 +1,580 @@
-import { createSignal, For, onCleanup, onMount } from "solid-js"
+import { createSignal, onCleanup, onMount } from "solid-js"
 import { makeUrl } from "../../helpers.js"
 import styles from "./PlanktocamViewer.module.css"
 
-const zoomLevels = [1, 2, 4]
-
-const motorDefaults = {
-  addr: "0x02",
-  mm: 0.5,
-  direction: "fwd",
-  speed: 4000,
-  duration: 0.4,
-  irun: 1,
-  ihold: 1,
-  lead_mm: 0.5,
-  steps_per_rev: 20,
-  mres: 4,
-  vactual_scale: 1.4,
+function exposureLabel(us) {
+  if (!us) return "Auto"
+  const seconds = us / 1e6
+  return seconds >= 0.1
+    ? `${seconds.toFixed(2)} s`
+    : `1/${Math.round(1 / seconds)} s`
 }
 
-async function api(path, body) {
-  const response = await fetch(makeUrl(path), {
-    method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  let result = {}
-  try {
-    result = await response.json()
-  } catch {
-    // Some endpoints may return an empty body; the status is still useful.
-  }
-  if (!response.ok && !result.ok) {
-    throw new Error(result.error || `Request failed (${response.status})`)
-  }
-  return result
-}
-
-function metric(label, value) {
-  return (
-    <div class={styles.metric}>
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
+export default function PlanktocamViewer() {
+  const [camera, setCamera] = createSignal(null)
+  const [connection, setConnection] = createSignal("connecting")
+  const [streamUrl, setStreamUrl] = createSignal(
+    makeUrl("/stream.mjpg").toString(),
   )
-}
-
-export default function PlanktocamViewer(props) {
-  const [camera, setCamera] = createSignal({})
+  const [streamStamp, setStreamStamp] = createSignal(Date.now())
+  const [zoom, setZoom] = createSignal(1)
+  const [message, setMessage] = createSignal("Ready.")
+  const [busy, setBusy] = createSignal(false)
   const [recording, setRecording] = createSignal({
     recording: false,
     file: "",
     elapsed: 0,
   })
-  const [zoom, setZoom] = createSignal(1)
-  const [message, setMessage] = createSignal("")
-  const [busy, setBusy] = createSignal(false)
-  const [motor, setMotor] = createSignal({ ...motorDefaults })
-  const [motorOutput, setMotorOutput] = createSignal("")
+  const [motor, setMotor] = createSignal({
+    addr: "0x02",
+    mm: "",
+    speed: "4000",
+    duration: "0.4",
+    irun: "1",
+    ihold: "1",
+    lead_mm: "0.5",
+    steps_per_rev: "20",
+    mres: "4",
+    vactual_scale: "1.4",
+  })
+  const [motorLog, setMotorLog] = createSignal("Motor idle.")
+  const [motorBusy, setMotorBusy] = createSignal(false)
 
-  let stage
+  let stageRef
+  let pollTimer
+  let recTimer
+  let recStartTs = 0
 
-  function setField(name, value) {
-    setMotor((current) => ({ ...current, [name]: value }))
+  async function api(path, body) {
+    const response = await fetch(makeUrl(path), {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    })
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok && !result.ok) {
+      throw new Error(result.error || `${path}: ${response.status}`)
+    }
+    return result
   }
 
   async function refresh() {
     try {
-      const [status, recordStatus] = await Promise.all([
-        api("/api/cam/status"),
-        api("/api/record/status"),
-      ])
-      setCamera(status)
-      setRecording(recordStatus)
-      if (typeof status.zoom === "number") setZoom(status.zoom)
-    } catch (error) {
-      setMessage(`Camera status unavailable: ${error.message}`)
+      const cam = await api("/api/cam/status")
+      setCamera(cam)
+      if (cam.zoom != null) setZoom(Number(cam.zoom) || 1)
+    } catch {
+      // The camera card simply keeps its last known state when offline.
+    }
+    try {
+      const rec = await api("/api/record/status")
+      setRecording(rec)
+      if (rec.recording) {
+        recStartTs = Date.now() - (rec.elapsed || 0) * 1000
+      }
+    } catch {
+      // Recording status is optional.
     }
   }
 
   onMount(() => {
-    void refresh()
-    const timer = window.setInterval(() => void refresh(), 400)
-    onCleanup(() => window.clearInterval(timer))
+    refresh()
+    pollTimer = setInterval(refresh, 400)
+  })
+  onCleanup(() => {
+    clearInterval(pollTimer)
+    clearInterval(recTimer)
   })
 
-  async function run(action, label) {
+  const streamSrc = () => {
+    const base = streamUrl().trim() || makeUrl("/stream.mjpg").toString()
+    const separator = base.includes("?") ? "&" : "?"
+    return `${base}${separator}t=${streamStamp()}`
+  }
+
+  function reconnect() {
+    setConnection("connecting")
+    setStreamStamp(Date.now())
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      stageRef?.requestFullscreen?.().catch(() => {})
+    } else {
+      document.exitFullscreen?.()
+    }
+  }
+
+  async function setCameraView(payload) {
+    const state = await api("/api/cam/view", payload)
+    setCamera(state)
+    if (state.zoom != null) setZoom(Number(state.zoom) || 1)
+    return state
+  }
+
+  async function selectZoom(value) {
     setBusy(true)
-    setMessage(`${label}…`)
     try {
-      const result = await action()
-      setMessage(`${label} complete`)
-      await refresh()
-      return result
+      const state = await setCameraView({ zoom: value })
+      setMessage(`Zoom set to ${state.zoom ?? value}×`)
     } catch (error) {
-      setMessage(`${label} failed: ${error.message}`)
+      setMessage(`Zoom error: ${error.message}`)
     } finally {
       setBusy(false)
     }
   }
 
-  function changeZoom(value) {
-    setZoom(value)
-    void run(
-      () => api("/api/cam/view", { zoom: value, fx: 0.5, fy: 0.5 }),
-      `Zoom ${value}x`,
-    )
-  }
-
-  function onImageClick(event) {
+  async function onStreamClick(event) {
     const rect = event.currentTarget.getBoundingClientRect()
-    const fx = Math.min(
-      1,
-      Math.max(0, (event.clientX - rect.left) / rect.width),
-    )
-    const fy = Math.min(
-      1,
-      Math.max(0, (event.clientY - rect.top) / rect.height),
-    )
-    void run(
-      () => api("/api/cam/view", { zoom: zoom(), fx, fy }),
-      "Move camera view",
-    )
-  }
-
-  function motorBody(direction) {
-    const value = motor()
-    return {
-      addr: value.addr,
-      mm: Number(value.mm),
-      direction: direction ?? value.direction,
-      speed: Number(value.speed),
-      duration: Number(value.duration),
-      irun: Number(value.irun),
-      ihold: Number(value.ihold),
-      lead_mm: Number(value.lead_mm),
-      steps_per_rev: Number(value.steps_per_rev),
-      mres: Number(value.mres),
-      vactual_scale: Number(value.vactual_scale),
+    if (!rect.width || !rect.height) return
+    const fx = Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1)
+    const fy = Math.min(Math.max((event.clientY - rect.top) / rect.height, 0), 1)
+    const targetZoom = zoom() === 1 ? 2 : zoom()
+    setBusy(true)
+    try {
+      const state = await setCameraView({ zoom: targetZoom, fx, fy })
+      setMessage(
+        `Zoom ${state.zoom ?? targetZoom}× centered at (${fx.toFixed(2)}, ${fy.toFixed(2)})`,
+      )
+    } catch (error) {
+      setMessage(`Zoom error: ${error.message}`)
+    } finally {
+      setBusy(false)
     }
   }
 
-  async function motorCommand(command, withMotion) {
-    const result = await run(async () => {
-      const body = withMotion ? motorBody() : { addr: motor().addr }
-      const response = await api(`/api/motor/${command}`, body)
-      setMotorOutput(
-        typeof response.output === "string"
-          ? response.output
-          : JSON.stringify(response),
+  async function runAutoEv() {
+    setBusy(true)
+    setMessage("Running camera Auto-EV…")
+    try {
+      const result = await api("/api/cam/auto-ev")
+      if (result.status) {
+        setCamera(result.status)
+        if (result.status.zoom != null) setZoom(Number(result.status.zoom) || 1)
+      }
+      setMessage(
+        `Auto-EV done: EV=${result.ev}, clipped=${Number(result.clipped_pct ?? 0).toFixed(1)}%`,
       )
-      return response
-    }, `Motor ${command}`)
-    return result
+    } catch (error) {
+      setMessage(`Auto-EV error: ${error.message}`)
+    } finally {
+      setBusy(false)
+    }
   }
 
-  function snapshotName(file) {
-    if (!file) return ""
-    return String(file).split(/[\\/]/).at(-1)
+  async function saveSnapshot() {
+    setBusy(true)
+    setMessage("Saving frame…")
+    try {
+      const result = await api("/save-frame")
+      setMessage(`Saved: ${result.file}`)
+    } catch (error) {
+      setMessage(`Error: ${error.message}`)
+    } finally {
+      setBusy(false)
+    }
   }
+
+  async function startRecording() {
+    setBusy(true)
+    setMessage("Starting video recording…")
+    try {
+      const result = await api("/api/record/start")
+      setRecording({ recording: true, file: result.file || "", elapsed: 0 })
+      recStartTs = Date.now()
+      clearInterval(recTimer)
+      recTimer = setInterval(() => {
+        const seconds = ((Date.now() - recStartTs) / 1000).toFixed(1)
+        setMessage(`Recording (${seconds}s): ${recording().file}`)
+      }, 500)
+    } catch (error) {
+      setMessage(`Record error: ${error.message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function stopRecording() {
+    setBusy(true)
+    setMessage("Finalizing MP4…")
+    try {
+      const result = await api("/api/record/stop")
+      clearInterval(recTimer)
+      setRecording({ recording: false, file: result.file || "", elapsed: 0 })
+      setMessage(`Saved video: ${result.file}`)
+    } catch (error) {
+      setMessage(`Stop error: ${error.message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function motorParams() {
+    const params = motor()
+    return {
+      addr: params.addr,
+      mm: params.mm === "" ? null : Number(params.mm),
+      speed: Number(params.speed || 4000),
+      duration: Number(params.duration || 0.4),
+      irun: Number(params.irun || 1),
+      ihold: Number(params.ihold || 1),
+      lead_mm: Number(params.lead_mm || 0.5),
+      steps_per_rev: Number(params.steps_per_rev || 20),
+      mres: Number(params.mres || 4),
+      vactual_scale: Number(params.vactual_scale || 1.4),
+    }
+  }
+
+  async function callMotor(endpoint, extra = {}) {
+    setMotorBusy(true)
+    setMotorLog(`Running ${endpoint}…`)
+    try {
+      const result = await api(endpoint, { ...motorParams(), ...extra })
+      setMotorLog(result.output || result.error || JSON.stringify(result))
+    } catch (error) {
+      setMotorLog(`Request failed: ${error.message}`)
+    } finally {
+      setMotorBusy(false)
+    }
+  }
+
+  const sharpness = () => Number(camera()?.sharpness ?? 0)
+  const peak = () => Number(camera()?.peak ?? 0)
+  const clipped = () => Number(camera()?.clipped_pct ?? 0)
+  const peakRatio = () => (peak() > 0 ? Math.min(1, sharpness() / peak()) : 0)
+  const gainLabel = () =>
+    camera()?.gain != null ? ` · gain ${Number(camera().gain).toFixed(1)}×` : ""
 
   return (
-    <div class={`stage ${styles.stage} ${props.class ?? ""}`} ref={stage}>
-      <img
-        class={styles.image}
-        src={makeUrl("/stream.mjpg").toString()}
-        alt="Live PlanktoCam stream"
-        onClick={onImageClick}
-      />
-
-      <div class={styles.overlayTop}>
-        <span class={styles.source}>{camera().source || "PlanktoCam"}</span>
-        <div class={styles.metrics}>
-          {metric("Sharpness", camera().sharpness ?? "—")}
-          {metric("Peak", camera().peak ?? "—")}
-          {metric("Clipped", `${camera().clipped_pct ?? "—"}%`)}
-          {metric("Exposure", `${camera().exposure_us ?? "—"} µs`)}
-          {metric("Gain", camera().gain ?? "—")}
-          {metric("EV", camera().ev ?? "—")}
-        </div>
-      </div>
-
-      <div class={styles.zoomBar} aria-label="Camera zoom">
-        <For each={zoomLevels}>
-          {(value) => (
-            <button
-              type="button"
-              classList={{ [styles.selected]: zoom() === value }}
-              aria-pressed={zoom() === value}
-              disabled={busy()}
-              onClick={() => changeZoom(value)}
-            >
-              {value}x
-            </button>
-          )}
-        </For>
-      </div>
-
-      <div class={styles.controls}>
-        <div class={styles.controlRow}>
-          <button
-            type="button"
-            disabled={busy()}
-            onClick={() => void run(() => api("/api/cam/auto-ev", {}), "Auto EV")}
-          >
-            Auto EV
-          </button>
-          <button
-            type="button"
-            disabled={busy()}
-            onClick={async () => {
-              const result = await run(
-                () => api("/save-frame", {}),
-                "Save snapshot",
-              )
-              if (result?.file) setMessage(`Saved ${snapshotName(result.file)}`)
+    <div class={styles.root}>
+      <header class={styles.header}>
+        <h1>PlanktoCam · Live View &amp; TMC2209 Manual Test</h1>
+        <div class={styles.status}>
+          <span
+            class={styles.dot}
+            classList={{
+              [styles.live]: connection() === "live",
+              [styles.error]: connection() === "error",
             }}
-          >
-            Save snapshot
-          </button>
-          <button
-            type="button"
-            disabled={busy() || recording().recording}
-            onClick={() =>
-              void run(() => api("/api/record/start", {}), "Start recording")
-            }
-          >
-            Record
-          </button>
-          <button
-            type="button"
-            disabled={busy() || !recording().recording}
-            onClick={() =>
-              void run(() => api("/api/record/stop", {}), "Stop recording")
-            }
-          >
-            Stop
-          </button>
+          />
+          <span>
+            {connection() === "live"
+              ? "Live"
+              : connection() === "error"
+                ? "Stream offline / unreachable"
+                : "Connecting…"}
+          </span>
+        </div>
+      </header>
+
+      <main class={styles.main}>
+        <div class={styles.stage} ref={(element) => (stageRef = element)}>
+          <img
+            class={styles.stream}
+            src={streamSrc()}
+            alt="PlanktoCam live stream"
+            onLoad={() => setConnection("live")}
+            onError={() => setConnection("error")}
+            onClick={onStreamClick}
+          />
         </div>
 
-        <details class={styles.motorPanel}>
-          <summary>TMC2209 motor</summary>
-          <div class={styles.motorGrid}>
-            <label>
-              Address
-              <input
-                value={motor().addr}
-                onInput={(event) => setField("addr", event.currentTarget.value)}
+        <aside class={styles.sidebar}>
+          <section class={styles.card}>
+            <h2>Automatic Camera Metrics</h2>
+            <div class={styles.metricTop}>
+              <div>
+                <div class={styles.msg}>Sharpness</div>
+                <div class={styles.bigNum}>{sharpness().toFixed(1)}</div>
+              </div>
+              <div class={styles.rightAlign}>
+                <div class={styles.msg}>
+                  Peak: <b>{peak().toFixed(1)}</b>
+                </div>
+                <div
+                  class={styles.msg}
+                  style={{ color: clipped() > 1 ? "var(--warn)" : "var(--muted)" }}
+                >
+                  Clipped: {clipped().toFixed(1)}%
+                </div>
+              </div>
+            </div>
+            <div class={styles.bar}>
+              <div
+                style={{
+                  width: `${peakRatio() * 100}%`,
+                  background:
+                    peak() > 0 && peakRatio() >= 0.97
+                      ? "var(--ok)"
+                      : "var(--warn)",
+                }}
               />
-            </label>
-            <label>
-              Distance (mm)
-              <input
-                type="number"
-                step="0.1"
-                value={motor().mm}
-                onInput={(event) =>
-                  setField("mm", Number(event.currentTarget.value))
-                }
-              />
-            </label>
-            <label>
-              Direction
-              <select
-                value={motor().direction}
-                onChange={(event) =>
-                  setField("direction", event.currentTarget.value)
-                }
-              >
-                <option value="fwd">Forward</option>
-                <option value="rev">Reverse</option>
-              </select>
-            </label>
-            <label>
-              Speed
-              <input
-                type="number"
-                value={motor().speed}
-                onInput={(event) =>
-                  setField("speed", Number(event.currentTarget.value))
-                }
-              />
-            </label>
-            <label>
-              Duration (s)
-              <input
-                type="number"
-                step="0.1"
-                value={motor().duration}
-                onInput={(event) =>
-                  setField("duration", Number(event.currentTarget.value))
-                }
-              />
-            </label>
-            <label>
-              Irun
-              <input
-                type="number"
-                value={motor().irun}
-                onInput={(event) =>
-                  setField("irun", Number(event.currentTarget.value))
-                }
-              />
-            </label>
-            <label>
-              Ihold
-              <input
-                type="number"
-                value={motor().ihold}
-                onInput={(event) =>
-                  setField("ihold", Number(event.currentTarget.value))
-                }
-              />
-            </label>
-            <label>
-              Lead (mm)
-              <input
-                type="number"
-                step="0.1"
-                value={motor().lead_mm}
-                onInput={(event) =>
-                  setField("lead_mm", Number(event.currentTarget.value))
-                }
-              />
-            </label>
-            <label>
-              Steps/rev
-              <input
-                type="number"
-                value={motor().steps_per_rev}
-                onInput={(event) =>
-                  setField("steps_per_rev", Number(event.currentTarget.value))
-                }
-              />
-            </label>
-            <label>
-              Microsteps
-              <input
-                type="number"
-                value={motor().mres}
-                onInput={(event) =>
-                  setField("mres", Number(event.currentTarget.value))
-                }
-              />
-            </label>
-            <label>
-              Vactual scale
-              <input
-                type="number"
-                step="0.1"
-                value={motor().vactual_scale}
-                onInput={(event) =>
-                  setField("vactual_scale", Number(event.currentTarget.value))
-                }
-              />
-            </label>
-          </div>
-          <div class={styles.controlRow}>
-            <button
-              type="button"
-              disabled={busy()}
-              onClick={() => void motorCommand("status", false)}
-            >
-              Status
-            </button>
-            <button
-              type="button"
-              disabled={busy()}
-              onClick={() => void motorCommand("stop", false)}
-            >
-              Stop
-            </button>
-            <button
-              type="button"
-              disabled={busy()}
-              onClick={() => void motorCommand("nudge", true)}
-            >
-              Nudge
-            </button>
-            <button
-              type="button"
-              disabled={busy()}
-              onClick={() => void motorCommand("run", true)}
-            >
-              Run
-            </button>
-          </div>
-          <pre class={styles.motorOutput}>{motorOutput()}</pre>
-        </details>
-      </div>
+            </div>
+            <div class={styles.msg}>
+              Zoom {camera()?.zoom ?? zoom()}× · EV {camera()?.ev ?? 0} ·{" "}
+              {exposureLabel(camera()?.exposure_us)}
+              {gainLabel()}
+            </div>
+          </section>
 
-      <div class={styles.statusRow}>
-        <span role="status">{message()}</span>
-        <span>
-          {recording().recording
-            ? `Recording ${recording().file} · ${recording().elapsed}s`
-            : "Idle"}
-        </span>
-      </div>
+          <section class={styles.card}>
+            <h2>Camera Stream</h2>
+            <div>
+              <label class={styles.label} for="planktocam-stream-url">
+                Stream URL
+              </label>
+              <input
+                id="planktocam-stream-url"
+                class={styles.input}
+                type="text"
+                value={streamUrl()}
+                onInput={(event) => setStreamUrl(event.currentTarget.value)}
+              />
+            </div>
+            <div>
+              <div class={styles.label}>Zoom (or click stream to pan/zoom)</div>
+              <div class={styles.row}>
+                {[1, 2, 4].map((value) => (
+                  <button
+                    type="button"
+                    class={styles.button}
+                    classList={{ [styles.activeZoom]: zoom() === value }}
+                    disabled={busy()}
+                    onClick={() => selectZoom(value)}
+                  >
+                    {value}×
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div class={styles.row}>
+              <button class={styles.primary} onClick={reconnect}>
+                Reconnect
+              </button>
+              <button onClick={toggleFullscreen}>Fullscreen</button>
+            </div>
+            <button disabled={busy()} onClick={runAutoEv}>
+              Auto-EV
+            </button>
+            <button class={styles.capture} disabled={busy()} onClick={saveSnapshot}>
+              Save Snapshot to Rock 5B
+            </button>
+            <div class={styles.row}>
+              <button
+                class={styles.stop}
+                disabled={busy() || recording().recording}
+                onClick={startRecording}
+              >
+                Record Video
+              </button>
+              <button
+                disabled={busy() || !recording().recording}
+                onClick={stopRecording}
+              >
+                Stop Video
+              </button>
+            </div>
+            <div class={styles.msg}>{message()}</div>
+          </section>
+
+          <section class={styles.card}>
+            <h2>TMC2209 Actuator (/dev/ttyS2)</h2>
+            <div class={styles.grid2}>
+              <div>
+                <label class={styles.label} for="planktocam-addr">
+                  Driver
+                </label>
+                <select
+                  id="planktocam-addr"
+                  class={styles.input}
+                  value={motor().addr}
+                  onChange={(event) => setMotor("addr", event.currentTarget.value)}
+                >
+                  <option value="0x02">0x02 (U2)</option>
+                  <option value="0x01">0x01 (U1)</option>
+                </select>
+              </div>
+              <div>
+                <label class={styles.label} for="planktocam-mm">
+                  Distance (mm, optional)
+                </label>
+                <input
+                  id="planktocam-mm"
+                  class={styles.input}
+                  type="number"
+                  step="0.1"
+                  placeholder="e.g. 2.0"
+                  value={motor().mm}
+                  onInput={(event) => setMotor("mm", event.currentTarget.value)}
+                />
+              </div>
+              <div>
+                <label class={styles.label} for="planktocam-speed">
+                  Speed (VACTUAL)
+                </label>
+                <input
+                  id="planktocam-speed"
+                  class={styles.input}
+                  type="number"
+                  step="500"
+                  value={motor().speed}
+                  onInput={(event) => setMotor("speed", event.currentTarget.value)}
+                />
+              </div>
+              <div>
+                <label class={styles.label} for="planktocam-duration">
+                  Fallback Dur. (s)
+                </label>
+                <input
+                  id="planktocam-duration"
+                  class={styles.input}
+                  type="number"
+                  step="0.1"
+                  min="0.05"
+                  value={motor().duration}
+                  onInput={(event) =>
+                    setMotor("duration", event.currentTarget.value)
+                  }
+                />
+              </div>
+              <div>
+                <label class={styles.label} for="planktocam-irun">
+                  IRUN (0..31)
+                </label>
+                <input
+                  id="planktocam-irun"
+                  class={styles.input}
+                  type="number"
+                  min="0"
+                  max="31"
+                  value={motor().irun}
+                  onInput={(event) => setMotor("irun", event.currentTarget.value)}
+                />
+              </div>
+              <div>
+                <label class={styles.label} for="planktocam-ihold">
+                  IHOLD (0..31)
+                </label>
+                <input
+                  id="planktocam-ihold"
+                  class={styles.input}
+                  type="number"
+                  min="0"
+                  max="31"
+                  value={motor().ihold}
+                  onInput={(event) =>
+                    setMotor("ihold", event.currentTarget.value)
+                  }
+                />
+              </div>
+            </div>
+
+            <details class={styles.details}>
+              <summary>Kinematics (15 mm actuator defaults)</summary>
+              <div class={styles.grid3}>
+                <div>
+                  <label class={styles.label} for="planktocam-lead">
+                    Lead (mm/rev)
+                  </label>
+                  <input
+                    id="planktocam-lead"
+                    class={styles.input}
+                    type="number"
+                    step="0.05"
+                    value={motor().lead_mm}
+                    onInput={(event) =>
+                      setMotor("lead_mm", event.currentTarget.value)
+                    }
+                  />
+                </div>
+                <div>
+                  <label class={styles.label} for="planktocam-steps">
+                    Steps/Rev
+                  </label>
+                  <input
+                    id="planktocam-steps"
+                    class={styles.input}
+                    type="number"
+                    step="1"
+                    value={motor().steps_per_rev}
+                    onInput={(event) =>
+                      setMotor("steps_per_rev", event.currentTarget.value)
+                    }
+                  />
+                </div>
+                <div>
+                  <label class={styles.label} for="planktocam-mres">
+                    MRES (0..8)
+                  </label>
+                  <input
+                    id="planktocam-mres"
+                    class={styles.input}
+                    type="number"
+                    min="0"
+                    max="8"
+                    value={motor().mres}
+                    onInput={(event) => setMotor("mres", event.currentTarget.value)}
+                  />
+                </div>
+              </div>
+              <div class={styles.detailsRow}>
+                <label class={styles.label} for="planktocam-vactual-scale">
+                  VACTUAL Scale
+                </label>
+                <input
+                  id="planktocam-vactual-scale"
+                  class={styles.input}
+                  type="number"
+                  step="0.05"
+                  value={motor().vactual_scale}
+                  onInput={(event) =>
+                    setMotor("vactual_scale", event.currentTarget.value)
+                  }
+                />
+              </div>
+            </details>
+
+            <div class={styles.row}>
+              <button
+                disabled={motorBusy()}
+                onClick={() => callMotor("/api/motor/status")}
+              >
+                UART Status
+              </button>
+              <button
+                class={styles.stop}
+                disabled={motorBusy()}
+                onClick={() => callMotor("/api/motor/stop")}
+              >
+                Stop &amp; Disable
+              </button>
+            </div>
+            <div class={styles.row}>
+              <button
+                disabled={motorBusy()}
+                onClick={() => callMotor("/api/motor/nudge", { direction: "rev" })}
+              >
+                Nudge - (Rev)
+              </button>
+              <button
+                disabled={motorBusy()}
+                onClick={() => callMotor("/api/motor/nudge", { direction: "fwd" })}
+              >
+                Nudge + (Fwd)
+              </button>
+            </div>
+            <button
+              class={styles.warn}
+              disabled={motorBusy()}
+              onClick={() => callMotor("/api/motor/run")}
+            >
+              Fwd / Pause / Rev Cycle
+            </button>
+            <div class={styles.log}>{motorLog()}</div>
+          </section>
+        </aside>
+      </main>
     </div>
   )
 }
