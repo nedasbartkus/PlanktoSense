@@ -1,5 +1,11 @@
 import { Show, createSignal, onCleanup, onMount } from "solid-js"
-import { client, request, subscribe, unsubscribe } from "../../../../lib/mqtt.js"
+import {
+  client,
+  publish,
+  request,
+  subscribe,
+  unsubscribe,
+} from "../../../../lib/mqtt.js"
 import PageLayout from "../../components/PageLayout.jsx"
 import styles from "./styles.module.css"
 
@@ -21,6 +27,14 @@ const emergencyStops = [
   ["bubbler", "actuator/bubbler", { action: "off" }],
   ["light", "actuator/light", { action: "off" }],
   ["focus", "actuator/focus", { action: "stop" }],
+]
+
+const stemlabLightChannels = [
+  { channel: 0, label: "All off" },
+  { channel: 1, label: "LED 1 · OUT0 (J13)" },
+  { channel: 2, label: "LED 2 · OUT1 (J12)" },
+  { channel: 3, label: "LED 3 · OUT2 (J11)" },
+  { channel: 4, label: "LED 4 · OUT3 (J10)" },
 ]
 
 function messageText(error) {
@@ -85,6 +99,7 @@ export default function Mechatronics() {
   const [errors, setErrors] = createSignal({})
   const [results, setResults] = createSignal({})
   const [globalMessage, setGlobalMessage] = createSignal("")
+  const [stemlabDeviceId, setStemlabDeviceId] = createSignal("demo")
 
   const [pumpDirection, setPumpDirection] = createSignal("FORWARD")
   const [pumpVolume, setPumpVolume] = createSignal("0.1")
@@ -214,6 +229,95 @@ export default function Mechatronics() {
     }
   }
 
+  async function sendStemlabLight(channel) {
+    const id = "stemlab-light"
+    const deviceId = stemlabDeviceId().trim()
+    if (!deviceId || /[\/+#]/.test(deviceId)) {
+      const error = "STEMlab device ID must be one MQTT topic segment"
+      setErrors((current) => ({ ...current, [id]: error }))
+      return { ok: false, error }
+    }
+    if (!client.connected) {
+      const error = "MQTT broker is disconnected"
+      setErrors((current) => ({ ...current, [id]: error }))
+      return { ok: false, error }
+    }
+    if (isPending(id)) {
+      const error = "A STEMlab LED command is already in progress"
+      setErrors((current) => ({ ...current, [id]: error }))
+      return { ok: false, error }
+    }
+
+    const commandTopic = `actuator/stemlab-fpga/${deviceId}/light`
+    const ackTopic = `status/stemlab-fpga/${deviceId}/light`
+    const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    let ackHandler
+    let timeout
+
+    setErrors((current) => ({ ...current, [id]: "" }))
+    setPending((current) => ({ ...current, [id]: (current[id] || 0) + 1 }))
+    try {
+      const acknowledgement = await new Promise((resolve, reject) => {
+        let settled = false
+        const finish = (error, response) => {
+          if (settled) return
+          settled = true
+          if (timeout !== undefined) clearTimeout(timeout)
+          if (ackHandler) client.removeListener(`message:${ackTopic}`, ackHandler)
+          if (error) reject(error)
+          else resolve(response)
+        }
+
+        ackHandler = (message) => {
+          if (message?.request_id !== requestId) return
+          if (message.ok !== true) {
+            finish(new Error(message.error || "STEMlab rejected the LED command"))
+          } else if (message.light_channel !== channel) {
+            finish(new Error("STEMlab acknowledged a different LED channel"))
+          } else {
+            finish(undefined, message)
+          }
+        }
+        client.on(`message:${ackTopic}`, ackHandler)
+        timeout = setTimeout(
+          () => finish(new Error(`No STEMlab acknowledgement for channel ${channel}`)),
+          5000,
+        )
+
+        subscribe(ackTopic)
+          .then(() =>
+            publish(
+              commandTopic,
+              { request_id: requestId, light_channel: channel },
+              {},
+              { qos: 1, retain: false },
+            ),
+          )
+          .catch(finish)
+      })
+      setResults((current) => ({ ...current, [id]: acknowledgement }))
+      return { ok: true, result: acknowledgement }
+    } catch (error) {
+      const text = messageText(error)
+      setErrors((current) => ({ ...current, [id]: text }))
+      return { ok: false, error: text }
+    } finally {
+      if (timeout !== undefined) clearTimeout(timeout)
+      if (ackHandler) client.removeListener(`message:${ackTopic}`, ackHandler)
+      if (client.connected) {
+        try {
+          await unsubscribe(ackTopic)
+        } catch (error) {
+          console.error("Could not unsubscribe from STEMlab LED acknowledgement", error)
+        }
+      }
+      setPending((current) => ({
+        ...current,
+        [id]: Math.max(0, (current[id] || 1) - 1),
+      }))
+    }
+  }
+
   function submit(id, topic, createPayload) {
     try {
       return sendCommand(id, topic, createPayload())
@@ -252,16 +356,17 @@ export default function Mechatronics() {
       return
     }
     setGlobalMessage("Sending stop commands…")
-    const results = await Promise.all(
-      emergencyStops.map(([id, topic, payload]) =>
+    const results = await Promise.all([
+      ...emergencyStops.map(([id, topic, payload]) =>
         sendCommand(id, topic, payload),
       ),
-    )
+      sendStemlabLight(0),
+    ])
     const failed = results.filter((result) => !result.ok).length
     setGlobalMessage(
       failed === 0
-        ? "Stop commands sent to all five controllers."
-        : `Stop commands sent; ${failed} controller${failed === 1 ? "" : "s"} returned an error.`,
+        ? "Stop commands sent to all actuators and STEMlab LEDs."
+        : `Stop commands sent; ${failed} command${failed === 1 ? "" : "s"} failed.`,
     )
   }
 
@@ -276,7 +381,7 @@ export default function Mechatronics() {
   return (
     <PageLayout title="Mechatronics test bench">
       <p class="muted">
-        Send commands directly to the pump, bubbler, light, and focus controllers.
+        Test the pumps, bubbler, imaging light, STEMlab spectroscopy LEDs, and focus motor.
         Confirm the instrument is safely set up before running actuators.
       </p>
       <p
@@ -680,6 +785,57 @@ export default function Mechatronics() {
           </div>
           <p class="muted">Leave both stop fields blank to strobe until stopped.</p>
         </DevicePanel>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <h2>STEMlab spectroscopy LEDs</h2>
+          </div>
+          <p class={styles.topic}>
+            actuator/stemlab-fpga/{stemlabDeviceId().trim() || "<device_id>"}/light
+          </p>
+          <label>
+            STEMlab device ID
+            <input
+              value={stemlabDeviceId()}
+              onInput={(event) => setStemlabDeviceId(event.currentTarget.value)}
+              disabled={isPending("stemlab-light")}
+            />
+          </label>
+          <p class="muted">
+            Must match the STEMlab publisher device ID. Channels 1–4 select OUT0–OUT3;
+            channel 0 turns all LEDs off.
+          </p>
+          <p class="muted">
+            STEMlab LED control must be enabled and configured with safe currents.
+          </p>
+          <div class="control-row">
+            {stemlabLightChannels.map(({ channel, label }) => (
+              <button
+                type="button"
+                class={channel === 0 ? "secondary" : undefined}
+                disabled={!isConnected() || isPending("stemlab-light")}
+                onClick={() => sendStemlabLight(channel)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <Show when={isPending("stemlab-light")}>
+            <p class={styles.pending} role="status">
+              Waiting for STEMlab acknowledgement…
+            </p>
+          </Show>
+          <Show when={errors()["stemlab-light"]}>
+            <p class={styles.error} role="alert">
+              {errors()["stemlab-light"]}
+            </p>
+          </Show>
+          <Show when={results()["stemlab-light"]}>
+            <p class={styles.result}>
+              Last acknowledgement: {JSON.stringify(results()["stemlab-light"])}
+            </p>
+          </Show>
+        </section>
 
         <DevicePanel title="Focus motor" topic="actuator/focus" {...panelProps("focus")}>
           <label>
