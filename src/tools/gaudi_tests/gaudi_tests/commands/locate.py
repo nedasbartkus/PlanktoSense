@@ -70,10 +70,13 @@ def assess(
 
 def run(args: argparse.Namespace, run: Run) -> Status:
     with open_camera(args, run) as cam:
-        prompts.wait_enter("Shine the phone flashlight into the fiber input and hold it steady")
+        prompts.wait_enter(
+            "Point the phone torch at white paper a few cm from the fiber (propped up, as for "
+            "`light`); the exposure is searched automatically"
+        )
         start = args.exposure or int(run.state["controls"]["exposure_time_absolute"])
         frames, exposure, log = find_exposure(cam, run, start, args.frames)
-    prompts.release("done: you can put the torch down")
+    prompts.release("done: you can switch the light off")
     for line in log:
         print("  " + line)
     mean = frames.bgr.astype(np.float64).mean(axis=0)

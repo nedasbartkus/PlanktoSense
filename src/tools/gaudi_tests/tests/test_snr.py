@@ -7,6 +7,7 @@ from gaudi_tests.analysis.snr import (
     best_red_mode,
     block_average,
     column_snr,
+    drift_fraction,
     median_snr,
     mode_stats,
     recommend_average,
@@ -68,16 +69,27 @@ def test_white_noise_averages_like_sqrt_n():
     assert recommend_average(points) == 64
 
 
-def test_drift_limits_averaging():
+def test_wandering_light_limits_averaging():
     n = 512
-    drift = np.linspace(0, 8, n)[:, None]  # slow light drift dominates long averages
-    s = white(n=n) + drift
+    walk = np.cumsum(RNG.normal(0, 0.3, n))[:, None]  # random-walk light: 1/f-like
+    s = white(n=n) + walk
     points = snr_vs_average(s, [1, 4, 16, 64], np.ones(50, bool))
     assert recommend_average(points) < 64
 
 
+def test_linear_drift_does_not_hide_frame_noise():
+    n = 512
+    s = white(n=n) + np.linspace(0, 40, n)[:, None]  # light ramps by 40 %
+    _, std, _ = column_snr(s)
+    assert np.allclose(std, 2, rtol=0.15)  # successive differences cancel the ramp
+    _, total, _ = column_snr(s, drift_free=False)
+    assert np.median(total) > 5
+    assert drift_fraction(s, np.ones(50, bool)) == pytest.approx(11.6 / 120, rel=0.15)
+    assert drift_fraction(white(), np.ones(50, bool)) < 0.01
+
+
 def test_snr_vs_average_skips_too_few_blocks():
-    points = snr_vs_average(white(n=10), [1, 4, 16], np.ones(50, bool))
+    points = snr_vs_average(white(n=12), [1, 4, 16], np.ones(50, bool))
     assert [p.n for p in points] == [1, 4]
 
 
@@ -88,8 +100,9 @@ def test_block_average():
         block_average(s, 11)
 
 
-def test_recommend_rows_fewest_within_tolerance():
-    assert recommend_rows({1: 20.0, 5: 45.0, 10: 60.0, 20: 62.0, 40: 50.0}) == 10
+def test_recommend_rows_most_within_tolerance():
+    assert recommend_rows({1: 20.0, 5: 45.0, 10: 60.0, 20: 62.0, 40: 50.0}) == 20
+    assert recommend_rows({1: 37.1, 5: 36.6, 10: 35.9, 20: 28.9, 40: 12.5}) == 10
     assert recommend_rows({1: 20.0, 5: 45.0}) == 5
     with pytest.raises(ValueError):
         recommend_rows({1: float("nan")})
@@ -133,3 +146,16 @@ def test_mode_stats_and_best_red_mode():
     assert a.snr_red > b.snr_red
     assert best_red_mode([b, a]) is a
     assert best_red_mode([]) is None
+
+
+def test_clipped_at_zero():
+    from gaudi_tests.analysis.snr import clipped_at_zero
+
+    # measured: R = 0 under the blue peak, B = G = 0 at the red end, dark level 2 elsewhere
+    prof = np.full((100, 3), 2.0)
+    prof[20:40] = [159, 10, 0]
+    prof[60:80] = [0, 0, 23]
+    c = clipped_at_zero(prof)
+    assert c == {"B": 0.5, "G": 0.5, "R": 0.5}
+    assert clipped_at_zero(prof, cols=(0, 50)) == {"B": 0.0, "G": 0.0, "R": 1.0}
+    assert clipped_at_zero(np.full((10, 3), 2.0)) == {"B": 0.0, "G": 0.0, "R": 0.0}

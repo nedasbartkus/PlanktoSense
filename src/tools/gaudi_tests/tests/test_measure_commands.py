@@ -103,4 +103,34 @@ def test_channels_prefers_red_channel_at_red_end(rig, run_dir, tmp_path):
     assert modes["R"]["snr_red"] > modes["sum"]["snr_red"]
     assert modes["gray"]["snr"] == pytest.approx(modes["sum"]["snr"], rel=1e-6)
     assert run_dir.summary["recommended"]["GAUDI_CHANNELS"]["value"] == "R"
-    assert status is Status.PASS
+    assert status is Status.PASS, data["warnings"]
+
+
+def test_noise_and_channels_refuse_recommendations_when_too_dim(rig, run_dir, tmp_path):
+    rig.frames_fn = Scene(rig, level=0.15, noise=0.6)  # like the phone screen: a few DN
+    assert noise.run(args("noise", tmp_path, "--frames", "64"), run_dir) is Status.FAIL
+    assert channels.run(args("channels", tmp_path, "--frames", "16"), run_dir) is Status.FAIL
+    rec = run_dir.summary["recommended"]
+    assert "n_average" not in rec and "GAUDI_CHANNELS" not in rec
+    assert "too dim" in run_dir.path("report.md").read_text()
+
+
+def test_light_reports_levels(scene, run_dir, tmp_path, capsys):
+    from gaudi_tests.commands import light
+
+    assert light.run(args("light", tmp_path, "--seconds", "0.01"), run_dir) is Status.INFO
+    out = capsys.readouterr().out
+    assert "max" in out and "OK" in out  # synthetic peak ~120 DN at 10 ms
+    assert light.verdict(255, 0.01).startswith("SATURATED")
+    assert light.verdict(10, 0).startswith("too dim")
+
+
+def test_channels_warns_when_colour_processing_clips_at_zero(rig, run_dir, tmp_path):
+    run_dir.summary["recommended"].pop("spectrum_extent")
+    # like saturation 64: chroma boosted, weaker channels pushed below black
+    rig.frames_fn = Scene(rig, level=60.0, noise=2.0, yuyv=True, chroma_gain=2.0)
+    save_settings(run_dir, rig, fourcc="YUYV")
+    assert channels.run(args("channels", tmp_path, "--frames", "16"), run_dir) is Status.WARN
+    data = run_dir.summary["commands"]["channels"]
+    assert min(data["clipped_at_zero"].values()) > 0.3
+    assert "--set saturation=0" in run_dir.path("report.md").read_text()

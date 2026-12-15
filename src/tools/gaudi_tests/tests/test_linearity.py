@@ -94,3 +94,13 @@ def test_place_windows_at_channel_peaks():
     edge[0, 0] = edge[9, 2] = edge[5, 1] = 1
     assert place_windows(edge, 5)["B peak (col 0)"] == (0, 5)
     assert place_windows(edge, 5)["R peak (col 9)"] == (5, 10)
+
+
+def test_plateau_start_finds_clipping_below_255():
+    from gaudi_tests.analysis.linearity import plateau_start
+
+    t = [50, 100, 200, 400]
+    assert plateau_start(t, [183, 229, 231.3, 255]) == 2  # measured B: chroma clip ~230
+    assert plateau_start(t, [20, 40, 80, 160]) is None  # linear
+    assert plateau_start(t, [60, 82, 112, 154]) is None  # gamma 2.2 still rises 37 %
+    assert plateau_start(t, [10, 10.5, 11, 11]) is None  # too dim to judge

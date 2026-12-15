@@ -135,7 +135,12 @@ def run(args: argparse.Namespace, run: Run) -> Status:
     dev = choose_device(args, run)
     cam = Camera(dev.path)
     available = cam.ctl.controls()
-    plan = lock_plan(available, exposure=args.exposure, wb_temperature=args.wb_temperature)
+    plan = lock_plan(
+        available,
+        exposure=args.exposure,
+        wb_temperature=args.wb_temperature,
+        overrides=dict(args.set or []),
+    )
     mode = working_mode(run, dev)
     settable = [n for n, c in available.items() if c.settable]
 

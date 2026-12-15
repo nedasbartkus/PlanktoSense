@@ -249,12 +249,14 @@ class Scene:
         seed=0,
         gamma_from_control=False,
         yuyv=False,
+        chroma_gain=1.0,
     ):
         self.rig, self.h, self.w, self.rows = rig, h, w, rows
         self.level, self.noise, self.gamma = level, noise, gamma
         self.covered = False
         self.gamma_from_control = gamma_from_control  # gamma = control value / 100
         self.yuyv = yuyv  # deliver raw YUYV (for Y channel tests)
+        self.chroma_gain = chroma_gain  # colour saturation boost in the YUYV encoding
         self.rng = np.random.default_rng(seed)
         x = np.arange(w) / w
         centres = (0.25, 0.5, 0.75) if blue_left else (0.75, 0.5, 0.25)
@@ -277,18 +279,24 @@ class Scene:
     def __call__(self, _i) -> np.ndarray:
         img = self.clean() + self.rng.normal(0, self.noise, (self.h, self.w, 3))
         bgr = np.clip(np.rint(img), 0, 255).astype(np.uint8)
-        return to_yuyv(bgr) if self.yuyv else bgr
+        return to_yuyv(bgr, self.chroma_gain) if self.yuyv else bgr
 
 
-def to_yuyv(bgr: np.ndarray) -> np.ndarray:
-    """BGR -> packed YUYV (H, W, 2): Y per pixel, U/V shared by pixel pairs."""
+def to_yuyv(bgr: np.ndarray, chroma_gain: float = 1.0) -> np.ndarray:
+    """BGR -> packed YUYV (H, W, 2), limited range like the camera (Y 16-235, chroma 16-240;
+    OpenCV decodes it that way): Y per pixel, U/V shared by pixel pairs. ``chroma_gain`` > 1
+    mimics the camera's colour saturation boost (weaker channels then clip at 0 on decode)."""
     import cv2
 
-    yuv = cv2.cvtColor(bgr, cv2.COLOR_BGR2YUV).astype(np.float64)
+    ycc = cv2.cvtColor(bgr, cv2.COLOR_BGR2YCrCb).astype(np.float64)  # BT.601, full range
+    y = 16 + ycc[..., 0] * 219 / 255
+    c = 128 + (ycc[..., [2, 1]] - 128) * 224 / 255 * chroma_gain  # (Cb, Cr) = (U, V)
     out = np.empty(bgr.shape[:2] + (2,), np.uint8)
-    out[..., 0] = yuv[..., 0]
-    out[:, 0::2, 1] = np.rint((yuv[:, 0::2, 1] + yuv[:, 1::2, 1]) / 2)
-    out[:, 1::2, 1] = np.rint((yuv[:, 0::2, 2] + yuv[:, 1::2, 2]) / 2)
+    out[..., 0] = np.clip(np.rint(y), 16, 235)
+    u = (c[:, 0::2, 0] + c[:, 1::2, 0]) / 2
+    v = (c[:, 0::2, 1] + c[:, 1::2, 1]) / 2
+    out[:, 0::2, 1] = np.clip(np.rint(u), 16, 240)
+    out[:, 1::2, 1] = np.clip(np.rint(v), 16, 240)
     return out
 
 

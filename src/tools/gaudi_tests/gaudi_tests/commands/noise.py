@@ -4,9 +4,11 @@
 
 Records ``--frames`` frames (rows around the band only) at a fixed, unsaturated exposure.
 SNR against rows: 1, 5, 10, 20, 40 rows centred on the band, single frames. SNR against
-averaging: n-frame means of the recommended row count, std over non-overlapping blocks.
-Recommends the fewest rows within 5 % of the best SNR, and the largest n_average that still
-gains like sqrt(n) (beyond it drift or fixed-pattern noise dominates).
+averaging: n-frame means of the recommended row count over non-overlapping blocks.
+Noise is frame-to-frame (successive differences / sqrt 2), so a slowly drifting light does
+not count as camera noise; the drift is reported separately. Recommends the most rows within
+5 % of the best SNR (robust to a small vertical shift), and the largest n_average that still
+gains like sqrt(n) (beyond it slow wander or fixed-pattern noise dominates).
 """
 
 import argparse
@@ -20,6 +22,7 @@ from ..analysis.snr import (
     baseline_offset,
     block_average,
     column_snr,
+    drift_fraction,
     median_snr,
     recommend_average,
     recommend_rows,
@@ -40,6 +43,10 @@ from ..session import (
 TITLE = "Noise: SNR vs rows and averaging"
 MIN_BLOCKS = 8
 MIN_SIGNAL_COLUMNS = 20
+#: Below this fraction of full scale the light is too dim to recommend anything.
+MIN_SIGNAL_FRACTION = 0.02
+#: Slow light change (std / signal) above which the report warns.
+DRIFT_WARN = 0.01
 
 
 def run(args: argparse.Namespace, run: Run) -> Status:
@@ -93,6 +100,7 @@ def run(args: argparse.Namespace, run: Run) -> Status:
     best = spectra[n_rows]
     points = snr_vs_average(best, sorted(set(args.averages)), mask, offsets[n_rows])
     n_avg = recommend_average(points)
+    drift = drift_fraction(best, mask, offsets[n_rows])
     rows_rec = centered_rows(band, n_rows, height)
     fps = frames.fps
 
@@ -107,7 +115,31 @@ def run(args: argparse.Namespace, run: Run) -> Status:
             f"only {points[-1].blocks} blocks for n = {points[-1].n}: record more "
             f"frames (--frames {MIN_BLOCKS * points[-1].n}) for a firm answer"
         )
-    peak = float(best.mean(axis=0)[mask].max())
+    peak = float((best.mean(axis=0)[mask] - offsets[n_rows]).max())
+    if peak < MIN_SIGNAL_FRACTION * full_scale(mode, n_rows):
+        run.section(
+            "noise",
+            TITLE,
+            Status.FAIL,
+            [
+                f"**The light is too dim**: the brightest column is {peak:.1f} DN above the "
+                f"background, below {MIN_SIGNAL_FRACTION * 100:g} % of full scale "
+                f"({full_scale(mode, n_rows):g} for {n_rows} rows, `{mode}`) even at exposure "
+                f"{exposure} ({exposure / 10:g} ms). No recommendation is made from this. Use a "
+                "brighter steady light (torch on white paper; check it with `light`).",
+                "",
+                "Exposure search:",
+                "",
+                *[f"- {x}" for x in log],
+            ],
+            {"exposure": exposure, "exposure_search": log, "peak": peak},
+        )
+        return Status.FAIL
+    if drift > DRIFT_WARN:
+        warnings.append(
+            f"the light changed by {drift * 100:.1f} % (std) during the recording: steady the "
+            "light (propped up, not held); the drift is not counted as noise"
+        )
     if peak < 0.1 * full_scale(mode, n_rows):
         warnings.append("the signal is below 10 % of full scale: SNR is pessimistic")
     status = Status.WARN if warnings else Status.PASS
@@ -183,10 +215,14 @@ def run(args: argparse.Namespace, run: Run) -> Status:
         "",
         f"{len(frames)} frames at exposure {exposure} ({exposure / 10:g} ms), channel mode "
         f"`{mode}` ({mode_src}), band {band[0]}:{band[1]} ({band_src}). SNR = (mean - offset) / "
-        f"temporal std per column, median over {int(mask.sum())} signal columns (>= 20 % of "
+        "frame-to-frame noise per column (std of successive differences / sqrt 2: slow light "
+        f"drift cancels), median over {int(mask.sum())} signal columns (>= 20 % of "
         "the peak, never saturated"
         + (f", inside columns {cols[0]}:{cols[1]}" if cols else "")
         + ").",
+        "",
+        f"Slow change of the light during the recording: {drift * 100:.2f} % (std, not "
+        "counted as noise).",
         "",
         "### SNR vs rows (single frames)",
         "",
@@ -231,6 +267,7 @@ def run(args: argparse.Namespace, run: Run) -> Status:
             "n_rows": n_rows,
             "n_average": n_avg,
             "signal_columns": int(mask.sum()),
+            "drift_fraction": drift,
             "fps": fps,
             "warnings": warnings,
         },

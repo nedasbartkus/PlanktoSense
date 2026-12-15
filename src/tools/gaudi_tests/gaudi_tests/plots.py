@@ -73,11 +73,21 @@ def series_style(label: str, index: int) -> dict[str, Any]:
     return {"color": SERIES[index % len(SERIES)]}
 
 
+def _minor_log_label(v: float, _pos: int) -> str:
+    """Plain label for the 2 and 5 minor ticks of a log axis, none for the others."""
+    if v <= 0:
+        return ""
+    lead = round(v / 10 ** np.floor(np.log10(v)))
+    return f"{v:g}" if lead in (2, 5) else ""
+
+
 def _log_y(ax: Any) -> None:
     """Log y axis, unless nothing positive is plotted (e.g. every point saturated)."""
     ys = [np.asarray(line.get_ydata(), float) for line in ax.get_lines()]
     if any(np.any(np.isfinite(y) & (y > 0)) for y in ys):
         ax.set_yscale("log")
+        ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _p: f"{v:g}"))
+        ax.yaxis.set_minor_formatter(matplotlib.ticker.FuncFormatter(_minor_log_label))
 
 
 def end_labels(ax: Any, x: Sequence[float], series: Mapping[str, Sequence[float]]) -> None:

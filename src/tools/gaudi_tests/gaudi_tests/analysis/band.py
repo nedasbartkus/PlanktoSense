@@ -200,3 +200,15 @@ def parse_rows(text: str) -> tuple[int, int]:
     if not 0 <= a < b:
         raise ValueError(f"bad rows {text!r}")
     return a, b
+
+
+def off_band_rows(
+    band: tuple[int, int], height: int, gap: int = 40, n: int = 20
+) -> tuple[int, int]:
+    """``n`` rows at least ``gap`` rows away from the band (above it if there is room, else
+    below): a dark-level proxy that can be watched while the light is on."""
+    if band[0] - gap - n >= 0:
+        return band[0] - gap - n, band[0] - gap
+    if band[1] + gap + n <= height:
+        return band[1] + gap, band[1] + gap + n
+    raise ValueError("no room for off-band rows")

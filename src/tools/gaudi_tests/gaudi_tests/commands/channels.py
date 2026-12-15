@@ -18,6 +18,7 @@ from ..analysis.saturation import saturated_any
 from ..analysis.snr import (
     baseline_offset,
     best_red_mode,
+    clipped_at_zero,
     column_snr,
     mode_stats,
     red_end_columns,
@@ -27,6 +28,12 @@ from ..run import Run, Status, md_table
 from ..session import STEADY_LIGHT, band_rows, find_exposure, open_camera, spectrum_cols
 
 TITLE = "Channel modes"
+#: Below this fraction of full scale the light is too dim to recommend anything.
+MIN_SIGNAL_FRACTION = 0.02
+#: A channel mode is only recommended if the red end reaches this median SNR.
+MIN_RED_SNR = 10.0
+#: Warn when a channel sits at 0 in this fraction of the lit columns.
+CLIPPED_WARN = 0.1
 
 
 def run(args: argparse.Namespace, run: Run) -> Status:
@@ -67,8 +74,46 @@ def run(args: argparse.Namespace, run: Run) -> Status:
         for m in modes
     ]
     best = best_red_mode(stats)
+    by_mode = {s.mode: s for s in stats}
+    if by_mode["sum"].peak < MIN_SIGNAL_FRACTION * by_mode["sum"].full_scale:
+        run.section(
+            "channels",
+            TITLE,
+            Status.FAIL,
+            [
+                f"**The light is too dim**: the B+G+R band spectrum peaks {by_mode['sum'].peak:.1f} "
+                f"DN above the background (< {MIN_SIGNAL_FRACTION * 100:g} % of full scale) at "
+                f"exposure {exposure} ({exposure / 10:g} ms). No recommendation is made from this. "
+                "Use the torch on white paper (check it with `light`).",
+                "",
+                "Exposure search:",
+                "",
+                *[f"- {x}" for x in log],
+            ],
+            {"exposure": exposure, "exposure_search": log},
+        )
+        return Status.FAIL
 
     warnings = []
+    if best is not None and best.snr_red < MIN_RED_SNR:
+        warnings.append(
+            f"the red end is too weak to choose a mode (best SNR {best.snr_red:.1f} "
+            f"< {MIN_RED_SNR:g}): no recommendation; use a light with more red"
+        )
+        best = None
+    clipped = clipped_at_zero(profile, cols)
+    worst = max(clipped.values())
+    if worst >= CLIPPED_WARN:
+        sat_ctl = run.state.get("controls", {}).get("saturation")
+        warnings.append(
+            "the camera clips the weaker channels at 0 in the lit columns ("
+            + ", ".join(f"{c} {v * 100:.0f} %" for c, v in clipped.items())
+            + "): its colour processing"
+            + (f" (`saturation` = {sat_ctl})" if sat_ctl is not None else "")
+            + " pushes them below black, so they are not linear there and their dark level "
+            "cannot be subtracted. Try `controls --set saturation=0` (R = G = B = luma) and "
+            "repeat, or use mode Y"
+        )
     if not red.any():
         warnings.append(
             "no columns where R dominates: the red end is too dim with this "
@@ -145,7 +190,12 @@ def run(args: argparse.Namespace, run: Run) -> Status:
             f"Recommended channel mode for the red end: **`GAUDI_CHANNELS={best.mode}`** "
             f"(median red-end SNR {best.snr_red:.1f})."
             if best is not None
-            else "**No recommendation**: no red-end columns."
+            else "**No recommendation**: "
+            + (
+                "no red-end columns."
+                if not red.any()
+                else "the red end is too weak (see the warnings)."
+            )
         ),
         "",
         f"{len(frames)} frames at exposure {exposure} ({exposure / 10:g} ms), band rows "
@@ -177,6 +227,7 @@ def run(args: argparse.Namespace, run: Run) -> Status:
             "modes": [s.to_dict() for s in stats],
             "recommended": best.mode if best else None,
             "red_columns": int(red.sum()),
+            "clipped_at_zero": clipped,
             "warnings": warnings,
         },
     )

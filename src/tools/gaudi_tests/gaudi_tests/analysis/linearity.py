@@ -121,6 +121,28 @@ def working_exposure(
     return int(min(max(round(value), lo), hi))
 
 
+def plateau_start(
+    exposures: Sequence[float],
+    signal: Sequence[float],
+    min_level: float = 50.0,
+    min_gain_exponent: float = 0.15,
+) -> int | None:
+    """Index (in the given order, exposures ascending) of the first point that stopped rising.
+
+    A point stopped rising if ``signal`` grew by less than ``(t_i / t_{i-1}) ** 0.15`` (8 %
+    for a doubling; even gamma 2.2 encoding still gives 37 %) from a previous value of at least
+    ``min_level``. That is clipping below 255, e.g. B or R limited by the camera's chroma range
+    in YUYV, which a 255 saturation test misses. None if every point still rises.
+    """
+    t = np.asarray(exposures, np.float64)
+    y = np.asarray(signal, np.float64)
+    for i in range(1, len(y)):
+        if y[i - 1] >= min_level and t[i] > t[i - 1]:
+            if y[i] < y[i - 1] * (t[i] / t[i - 1]) ** min_gain_exponent:
+                return i
+    return None
+
+
 def clip_level(
     exposures: Sequence[float], max_raw: Sequence[float], rel: float = 0.01
 ) -> float | None:

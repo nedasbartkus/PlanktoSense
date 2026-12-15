@@ -253,9 +253,9 @@ def find_exposure(
 #: Instruction for every test that needs a steady (not hand-held) light.
 STEADY_LIGHT = (
     "Set up a STEADY light that you do not touch during the test: prop the phone up and "
-    "point the torch at a white sheet of paper a few cm from the fiber (or show a white "
-    "screen on the phone right at the fiber). The torch straight into the fiber saturates "
-    "even at the shortest exposure"
+    "point the torch at a white sheet of paper a few cm from the fiber (a white phone "
+    "screen is far too dim; the torch straight into the fiber saturates even at the "
+    "shortest exposure). Check the level with `light` first"
 )
 
 

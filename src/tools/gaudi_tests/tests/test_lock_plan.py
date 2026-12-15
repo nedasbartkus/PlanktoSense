@@ -68,3 +68,15 @@ def test_webcam_unmanaged_controls_listed():
     assert "region_of_interest_rectangle" in plan.unmanaged
     values = {t.name: t.value for t in plan.targets}
     assert values["gamma"] == 0  # webcam range 0..100
+
+
+def test_overrides_replace_or_add_and_are_checked():
+    plan = lock_plan(GAUDI, exposure=100, overrides={"saturation": 0, "contrast": 50})
+    values = {t.name: (t.value, t.reason) for t in plan.targets}
+    assert values["saturation"] == (0, "--set")
+    assert values["contrast"] == (50, "--set")
+    assert sum(t.name == "saturation" for t in plan.targets) == 1
+    with pytest.raises(ValueError, match="outside"):
+        lock_plan(GAUDI, exposure=100, overrides={"saturation": 500})
+    with pytest.raises(ValueError, match="no such control"):
+        lock_plan(GAUDI, exposure=100, overrides={"gain": 3})

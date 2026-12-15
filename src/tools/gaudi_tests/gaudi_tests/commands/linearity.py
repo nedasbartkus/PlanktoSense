@@ -23,6 +23,7 @@ from ..analysis.linearity import (
     exposure_steps,
     fit_linearity,
     place_windows,
+    plateau_start,
     working_exposure,
 )
 from ..analysis.saturation import first_saturation, saturated_mask
@@ -44,6 +45,8 @@ MIN_FIT_SIGNAL = 20.0
 R2_LIMIT = 0.999
 DEVIATION_LIMIT_PCT = 3.0
 EXPONENT_TOLERANCE = 0.05
+#: Fewer unsaturated exposure steps than this: the light is too bright for a useful sweep.
+MIN_UNSATURATED_STEPS = 4
 
 
 @dataclass
@@ -97,16 +100,31 @@ def record_sweep(
     return sw
 
 
-def fit_all(sw: Sweep) -> dict[tuple[str, str], LinearFit | None]:
+def fit_all(
+    sw: Sweep,
+) -> tuple[dict[tuple[str, str], LinearFit | None], dict[tuple[str, str], float]]:
+    """Fits per (window, channel), and the level where a channel stopped rising below 255
+    (those points and the ones after are left out of the fit, like saturated ones)."""
     fits: dict[tuple[str, str], LinearFit | None] = {}
+    plateaus: dict[tuple[str, str], float] = {}
     for w, chans in sw.means.items():
         for c, y in chans.items():
-            usable = [v for v, s in zip(y, sw.window_sat[w], strict=True) if not s]
+            sat = list(sw.window_sat[w])
+            k = plateau_start(sw.exposures, y)
+            if k is not None and not sat[k]:
+                plateaus[(w, c)] = float(y[k - 1])
+                sat = sat[:k] + [True] * (len(sat) - k)
+            usable = [v for v, s in zip(y, sat, strict=True) if not s]
             if not usable or max(usable) < MIN_FIT_SIGNAL:
-                fits[(w, c)] = None  # too dim in this window
+                fits[(w, c)] = None  # too dim in this window (or saturated from the start)
                 continue
-            fits[(w, c)] = fit_linearity(sw.exposures, y, sw.window_sat[w])
-    return fits
+            fits[(w, c)] = fit_linearity(sw.exposures, y, sat)
+    return fits, plateaus
+
+
+def plateau_threshold(level: float) -> int:
+    """Saturation threshold for a channel that stops rising at ``level``: 2 % below it."""
+    return int(np.floor(level * 0.98))
 
 
 def is_linear(f: LinearFit) -> bool:
@@ -155,7 +173,9 @@ def run(args: argparse.Namespace, run: Run) -> Status:
     prompts.release("done: you can switch the light off")
 
     main = sweeps[0]
-    fits = {sw.label: fit_all(sw) for sw in sweeps}
+    fitted = {sw.label: fit_all(sw) for sw in sweeps}
+    fits = {k: v[0] for k, v in fitted.items()}
+    plateaus = fitted[main.label][1]
     main_fits = {k: v for k, v in fits[main.label].items() if v is not None}
     first_sat = first_saturation(main.exposures, main.band_sat_pixels)
     band_saturated = [n > 0 for n in main.band_sat_pixels]
@@ -181,8 +201,23 @@ def run(args: argparse.Namespace, run: Run) -> Status:
         warnings.append(
             f"pixels clip at {clip:.0f}, below 255: use {clip:.0f} as the saturation threshold"
         )
+    if plateaus:
+        low = min(plateaus.values())
+        warnings.append(
+            "channels stop rising below 255 (camera colour processing clips them): "
+            + ", ".join(f"{w} {c} at {v:.0f}" for (w, c), v in plateaus.items())
+            + f"; a 255 saturation test misses this, use {plateau_threshold(low)} (or lower "
+            "the `saturation` control: `controls --set saturation=0`)"
+        )
     if main.band_sat_pixels[0] > 0:
         warnings.append("the band saturates already at the shortest exposure: dim the light")
+    unsaturated = sum(n == 0 for n in main.band_sat_pixels)
+    if 0 < unsaturated < MIN_UNSATURATED_STEPS:
+        warnings.append(
+            f"only {unsaturated} exposure steps before saturation: the light is too bright for "
+            "a full sweep. Move the torch away until `light` shows a peak of about 30-60 at "
+            "exposure 100, then repeat"
+        )
     slow = [e for e, f in zip(main.exposures, main.fps, strict=True) if f and f < 0.9 * main.fps[0]]
     if not main_fits or work is None:
         status = Status.FAIL
@@ -318,12 +353,13 @@ def run(args: argparse.Namespace, run: Run) -> Status:
                 "linearity",
                 "exposure_time_absolute x 100 us",
             )
+        threshold = int(clip) if clip is not None else 255
+        note = "measured clip level" if clip is not None else "nothing saturated; nominal 255"
+        if plateaus and plateau_threshold(min(plateaus.values())) < threshold:
+            threshold = plateau_threshold(min(plateaus.values()))
+            note = "a channel stops rising below 255 (colour processing); 2 % margin"
         run.recommend(
-            "saturation_threshold",
-            int(clip) if clip is not None else 255,
-            "linearity",
-            "raw uint8, any channel; "
-            + ("measured clip level" if clip is not None else "nothing saturated; nominal 255"),
+            "saturation_threshold", threshold, "linearity", "raw uint8, any channel; " + note
         )
     body = [
         (
@@ -389,6 +425,7 @@ def run(args: argparse.Namespace, run: Run) -> Status:
             },
             "first_saturation": first_sat,
             "clip_level": clip,
+            "plateaus": {f"{w} {c}": v for (w, c), v in plateaus.items()},
             "working_exposure": work,
             "working_range": [work_lo, work_hi],
             "warnings": warnings,

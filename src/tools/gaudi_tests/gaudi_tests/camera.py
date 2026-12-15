@@ -358,13 +358,16 @@ def lock_plan(
     wb_temperature: int | None = None,
     gamma: int | None = None,
     brightness: int | None = None,
+    overrides: dict[str, int] | None = None,
 ) -> LockPlan:
     """Controls for a manual, linear-as-possible camera.
 
     Auto exposure/gain/white balance off, exposure_dynamic_framerate off, fixed exposure, fixed
     gain (its default), fixed WB temperature, lowest gamma, no sharpening, no backlight
     compensation, no anti-flicker, no digital zoom/pan/tilt; contrast/saturation/hue at their
-    defaults. Raises ``ValueError`` if a requested value is out of range.
+    defaults. ``overrides`` (``controls --set``) replace any of these values or set another
+    existing control. Raises ``ValueError`` if a requested value is out of range or a control
+    to override does not exist.
     """
     targets: list[ControlTarget] = []
     missing: dict[str, str] = {}
@@ -430,6 +433,13 @@ def lock_plan(
     if info := controls.get("brightness"):
         value = brightness if brightness is not None else info.default
         add("brightness", check_range(info, value) if value is not None else None, "black level")
+
+    for name, value in (overrides or {}).items():
+        if name not in controls:
+            raise ValueError(f"--set {name}: no such control")
+        check_range(controls[name], value)
+        targets = [t for t in targets if t.name != name]
+        add(name, value, "--set")
 
     unmanaged = tuple(n for n in controls if n not in managed)
     return LockPlan(tuple(targets), missing, unmanaged)

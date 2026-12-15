@@ -71,3 +71,9 @@ def ask(question: str, default: str = "") -> str:
     suffix = f" [{default}]" if default else ""
     answer = _read(f"{question}{suffix}: ").strip()
     return answer or default
+
+
+def instruct(message: str) -> None:
+    """A timed instruction during a running capture (no Enter): beep + message."""
+    _beep()
+    print(f"    >>> {message}", flush=True)

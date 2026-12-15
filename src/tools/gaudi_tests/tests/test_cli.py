@@ -64,3 +64,12 @@ def test_unimplemented_command_reports_cleanly(monkeypatch, tmp_path, capsys):
     assert cli.main(["devices", "--results-dir", str(tmp_path)]) == 2
     assert "not implemented yet" in capsys.readouterr().err
     assert not any(tmp_path.iterdir())  # no empty run folder
+
+
+def test_controls_set_option():
+    args = cli.build_parser().parse_args(["controls", "--set", "saturation=0", "--set", "hue=5"])
+    assert args.set == [("saturation", 0), ("hue", 5)]
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["controls", "--set", "saturation"])
+    with pytest.raises(argparse.ArgumentTypeError):
+        cli.control_assignment("=3")

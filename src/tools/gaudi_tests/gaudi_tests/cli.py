@@ -36,9 +36,21 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "peaks": ("peaks", "find peaks and dips in a saved or live spectrum"),
     "wavelength": ("wavelength", "assign known wavelengths, fit a PROVISIONAL calibration"),
     "record": ("record", "save raw frames + band spectra + settings to .npz"),
+    "light": ("light", "live light-level check while you position the light (not in all)"),
     "all": ("all", "run devices ... drift in order, in one results folder"),
 }
 ALL_SEQUENCE = list(COMMANDS)[:10]
+
+
+def control_assignment(text: str) -> tuple[str, int]:
+    """``NAME=VALUE`` (integer value) for ``controls --set``."""
+    name, sep, value = text.partition("=")
+    try:
+        if not sep or not name.strip():
+            raise ValueError
+        return name.strip(), int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected NAME=INTEGER, got {text!r}") from None
 
 
 def _int_list(text: str) -> list[int]:
@@ -120,6 +132,13 @@ def build_parser() -> argparse.ArgumentParser:
     add("devices", _common(save_raw=False))
 
     p = add("controls", common)
+    p.add_argument(
+        "--set",
+        action="append",
+        type=control_assignment,
+        metavar="NAME=VALUE",
+        help="override a locked value or set another control, e.g. saturation=0 (repeatable)",
+    )
     p.add_argument(
         "--exposure",
         type=int,
@@ -213,6 +232,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("record", _common(save_raw=False), capture)
     p.add_argument("--frames", type=int, default=30)
     p.add_argument("--label", default="", help="free text stored with the recording")
+
+    p = add("light", _common(save_raw=False), capture)
+    p.add_argument("--seconds", type=float, default=60.0, help="how long to show the level")
 
     p = add("all", _common())
     p.add_argument(
