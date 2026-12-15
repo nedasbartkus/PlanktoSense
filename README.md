@@ -83,6 +83,7 @@ Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `j
    - UART is `/dev/ttyS2` at 115200 baud on header pins 8/10. Disable the Rock 5B serial console on UART2 and verify the single-wire TX/RX resistor connection before enabling the motors.
    - Verify each TMC2209 module's motor-current limit, enable state, and microstep configuration against the connected motor before issuing motion commands.
    - The CAT4109 RGB PWM inputs use software PWM on the tested GPIO mapping: red `/dev/gpiochip1` line 31 (J3 pin 29), green `/dev/gpiochip1` line 15 (J3 pin 31), and blue `/dev/gpiochip3` line 7 (J3 pin 33). The bubbler uses `/dev/gpiochip3` line 15 for IN1 (GPIO3_B7) and line 16 for IN2 (GPIO3_C0); verify mappings with `gpioinfo`.
+   - The environmental pump uses `/dev/gpiochip3` line 17 (GPIO 113 / header pin 11). Override `ENV_PUMP_GPIOCHIP` or `ENV_PUMP_GPIO_LINE` if `gpioinfo` shows a different mapping.
    - Override the LED mapping with `LED_GPIOCHIP_1`, `LED_GPIOCHIP_3`, and `LED_{RED,GREEN,BLUE}_GPIO_LINE` in `src/.env`. The LED software PWM defaults to 100 Hz; the bubbler uses 50 Hz software PWM.
 4. Run `just up`, which is `docker compose -f compose.yaml -f compose.hardware.yaml up -d --build`.
 

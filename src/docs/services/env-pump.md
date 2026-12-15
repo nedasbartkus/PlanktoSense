@@ -28,6 +28,7 @@ Stop the pump with `{"action": "stop"}`. Status is published on `status/env-pump
 operations publish `Started`, timed operations finish with `Done`, and explicit stops publish
 `Interrupted`.
 
-The mock HAL is selected by default. On Rock hardware, use `HAL=real` and expose the host
-`/sys/class/gpio` directory read/write to the container; `ENV_PUMP_GPIO` defaults to 113 and may
-be overridden in the hardware compose file.
+The mock HAL is selected by default. On Rock hardware, use `HAL=real`; hardware Compose exposes
+`/dev/gpiochip3` and configures line 17 by default (the character-device equivalent of GPIO 113 /
+header pin 11). Override `ENV_PUMP_GPIOCHIP` or `ENV_PUMP_GPIO_LINE` if the board mapping differs.
+The GPIO character device is used because container sysfs mounts are read-only.

@@ -3,15 +3,14 @@
 """Hardware abstraction for the DFR0523 digital peristaltic pump."""
 
 import math
-import os
-from abc import ABC, abstractmethod
-from pathlib import Path
 import threading
 import time
+from abc import ABC, abstractmethod
 
 from loguru import logger
 
-DEFAULT_GPIO_NUMBER = 113
+from linux_hardware import GPIOOutput, gpio_from_environment
+
 PERIOD_SECONDS = 0.020
 STOP_PULSE_US = 1500
 CW_MAX_US = 500
@@ -71,34 +70,22 @@ class MockEnvPump(EnvPumpHAL):
 
 
 class RealEnvPump(EnvPumpHAL):
-    """Generate the pump's 50 Hz servo pulses on Rock 5B sysfs GPIO 113."""
+    """Generate the pump's 50 Hz servo pulses through a Rock 5B GPIO character device."""
 
     def __init__(self) -> None:
-        self.gpio_number = int(os.environ.get("ENV_PUMP_GPIO", DEFAULT_GPIO_NUMBER))
-        if self.gpio_number < 0:
-            raise ValueError("ENV_PUMP_GPIO must be non-negative")
-        self.gpio_root = Path("/sys/class/gpio")
-        self.gpio_path = self.gpio_root / f"gpio{self.gpio_number}"
-        self.exported_here = False
-        self.value_fd: int | None = None
+        self.gpio: GPIOOutput | None = None
         self._stop_event = threading.Event()
         self._worker: threading.Thread | None = None
         self._pulse_us = STOP_PULSE_US
 
     def open(self) -> None:
-        self.exported_here = not self.gpio_path.exists()
-        if self.exported_here:
-            self._write_attribute(self.gpio_root / "export", str(self.gpio_number))
-
-        deadline = time.monotonic() + 1.0
-        while not self.gpio_path.exists() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        if not self.gpio_path.exists():
-            raise RuntimeError(f"GPIO {self.gpio_number} did not appear under {self.gpio_root}")
-
-        self._write_attribute(self.gpio_path / "direction", "out")
-        self.value_fd = os.open(self.gpio_path / "value", os.O_WRONLY)
-        self.stop()
+        self.gpio = gpio_from_environment("ENV_PUMP")
+        try:
+            self.stop()
+        except Exception:
+            self.gpio.close()
+            self.gpio = None
+            raise
 
     def start(self, direction: str, speed: float) -> int:
         pulse_us = resolve_pulse_us(direction, speed)
@@ -107,7 +94,7 @@ class RealEnvPump(EnvPumpHAL):
             self._send_stop_pulses()
             self._pulse_us = STOP_PULSE_US
             return self._pulse_us
-        if self.value_fd is None:
+        if self.gpio is None:
             raise RuntimeError("environmental pump GPIO is not open")
 
         self._pulse_us = pulse_us
@@ -122,16 +109,16 @@ class RealEnvPump(EnvPumpHAL):
         return pulse_us
 
     def _pulse_loop(self, pulse_us: int) -> None:
-        assert self.value_fd is not None
+        assert self.gpio is not None
         pulse_seconds = pulse_us / 1_000_000.0
         try:
             while not self._stop_event.is_set():
                 cycle_start = time.monotonic()
-                self._write_value(b"1")
+                self._write_value(True)
                 if self._stop_event.wait(pulse_seconds):
-                    self._write_value(b"0")
+                    self._write_value(False)
                     break
-                self._write_value(b"0")
+                self._write_value(False)
                 remaining = cycle_start + PERIOD_SECONDS - time.monotonic()
                 if remaining > 0:
                     self._stop_event.wait(remaining)
@@ -139,7 +126,7 @@ class RealEnvPump(EnvPumpHAL):
             logger.exception("environmental pump GPIO pulse failed")
             self._stop_event.set()
             try:
-                self._write_value(b"0")
+                self._write_value(False)
             except OSError:
                 logger.exception("failed to set environmental pump GPIO low")
 
@@ -151,18 +138,18 @@ class RealEnvPump(EnvPumpHAL):
                 raise RuntimeError("environmental pump pulse thread did not stop")
             self._worker = None
         self._stop_event.set()
-        if self.value_fd is not None:
-            self._write_value(b"0")
+        if self.gpio is not None:
+            self._write_value(False)
 
     def _send_stop_pulses(self) -> None:
-        if self.value_fd is None:
+        if self.gpio is None:
             return
         pulse_seconds = STOP_PULSE_US / 1_000_000.0
         for _ in range(5):
             cycle_start = time.monotonic()
-            self._write_value(b"1")
+            self._write_value(True)
             time.sleep(pulse_seconds)
-            self._write_value(b"0")
+            self._write_value(False)
             remaining = cycle_start + PERIOD_SECONDS - time.monotonic()
             if remaining > 0:
                 time.sleep(remaining)
@@ -172,25 +159,15 @@ class RealEnvPump(EnvPumpHAL):
         self._send_stop_pulses()
         self._pulse_us = STOP_PULSE_US
 
-    def _write_value(self, value: bytes) -> None:
-        if self.value_fd is None:
+    def _write_value(self, value: bool) -> None:
+        if self.gpio is None:
             raise RuntimeError("environmental pump GPIO is not open")
-        os.lseek(self.value_fd, 0, os.SEEK_SET)
-        os.write(self.value_fd, value)
-
-    @staticmethod
-    def _write_attribute(path: Path, value: str) -> None:
-        with path.open("w", encoding="ascii") as file:
-            file.write(value)
+        self.gpio.write(value)
 
     def close(self) -> None:
         try:
             self.stop()
         finally:
-            if self.value_fd is not None:
-                self._write_value(b"0")
-                os.close(self.value_fd)
-                self.value_fd = None
-            if self.exported_here and self.gpio_path.exists():
-                self._write_attribute(self.gpio_root / "unexport", str(self.gpio_number))
-                self.exported_here = False
+            if self.gpio is not None:
+                self.gpio.close()
+                self.gpio = None

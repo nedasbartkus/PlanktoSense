@@ -60,9 +60,10 @@ services:
   env-pump:
     environment:
       <<: *real
-      ENV_PUMP_GPIO: ${ENV_PUMP_GPIO:-113}
-    volumes:
-      - /sys/class/gpio:/sys/class/gpio:rw
+      ENV_PUMP_GPIOCHIP: ${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}
+      ENV_PUMP_GPIO_LINE: ${ENV_PUMP_GPIO_LINE:-17}
+    devices:
+      - ${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}:${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}
 
   imager:
     environment: *real
