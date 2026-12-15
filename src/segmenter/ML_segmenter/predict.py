@@ -1,20 +1,26 @@
+import os
+
+import cv2
+import numpy as np
+
 from . import model
 
-### ROCm fix (not rock! ROCm is AMD software)
-# _orig_nms = torchvision.ops.nms
-# def _cpu_nms(boxes, scores, iou_threshold):
-#     keep = _orig_nms(boxes.float().cpu(), scores.float().cpu(), iou_threshold)
-#     return keep.to(boxes.device)
+OUT_DIR = os.environ.get("ML_SEGMENTER_OUT", "runs/segment/predict")
 
-# torchvision.ops.nms = _cpu_nms
-# torchvision.ops.boxes.nms = _cpu_nms
 
-# make prediction
 def predict(input):
-    model.predict(
-        source=input,
-        imgsz=1280,
-        conf=0.5,
-        save=True,
-        save_txt=True,
-    )
+    """`input`: a path or a list of image paths. Saves an overlay and a YOLO-style .txt per image."""
+    paths = [input] if isinstance(input, str) else list(input)
+    os.makedirs(OUT_DIR, exist_ok=True)
+    for p in paths:
+        img = cv2.imread(p)
+        overlay = img.copy()
+        lines = []
+        for x1, y1, x2, y2, score, mask in model.predict(img):
+            overlay[mask] = (0.5 * overlay[mask] + 0.5 * np.array([0, 0, 255])).astype(np.uint8)
+            cv2.rectangle(overlay, (int(x1), int(y1)), (int(x2), int(y2)), (0, 255, 0), 2)
+            lines.append(f"0 {score:.3f} {x1:.1f} {y1:.1f} {x2:.1f} {y2:.1f}")
+        name = os.path.splitext(os.path.basename(p))[0]
+        cv2.imwrite(os.path.join(OUT_DIR, f"{name}.jpg"), overlay)
+        with open(os.path.join(OUT_DIR, f"{name}.txt"), "w") as f:
+            f.write("\n".join(lines))
