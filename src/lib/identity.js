@@ -7,14 +7,20 @@ import { configureCockpit } from "./cockpit.js"
 import { $ } from "./exec.js"
 import os from "node:os"
 
-const path = "/run/machine-name"
+const path = process.env.PLANKTOSCOPE_MACHINE_NAME_FILE || "/run/machine-name"
 
 export async function getName() {
-  const data = await readFile(path, {
-    encoding: "utf8",
-  })
+  try {
+    const data = await readFile(path, {
+      encoding: "utf8",
+    })
 
-  return data.trim()
+    return data.trim()
+  } catch (err) {
+    // Off-Pi hosts (and the mock profile) do not have the machine-name file.
+    if (err.code !== "ENOENT") throw err
+    return getHostname()
+  }
 }
 
 export async function getHostname() {

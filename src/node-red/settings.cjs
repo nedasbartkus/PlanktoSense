@@ -20,6 +20,9 @@
  *
  **/
 
+// The upstream dashboard registers many ui-event listeners on one socket.
+process.setMaxListeners(Math.max(process.getMaxListeners(), 20))
+
 module.exports = {
     nrlint: require("./.nrlintrc.cjs"),
 
