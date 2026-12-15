@@ -131,6 +131,8 @@ services:
     volumes:
       - ${PLANKTOSENSE_DATA:-./data}:/data
       - /usr/lib/librknnrt.so:/usr/lib/librknnrt.so:ro
+      - /sys/firmware/devicetree/base:/sys/firmware/devicetree/base:ro
+
     # rknnlite reads /proc/device-tree/compatible to identify the SoC. That path points into
     # /sys/firmware, which Docker masks by default (a bind mount on it is shadowed), so unmask it.
     security_opt:
