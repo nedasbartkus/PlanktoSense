@@ -319,6 +319,18 @@ channels:
     - segmenter
     x-subscribers:
     - classifier (TODO)
+  status_segmenter_images:
+    address: status/segmenter/images
+    summary: Images in the database that can be segmented, reply to segmenter/segment list_images.
+    tags:
+    - name: planktosense
+    messages:
+      status_segmenter_images:
+        $ref: '#/components/messages/status_segmenter_images'
+    x-publishers:
+    - segmenter
+    x-subscribers:
+    - frontend
   status_segmenter_metric:
     address: status/segmenter/metric
     summary: Metrics of each object found (upstream).
@@ -1193,6 +1205,17 @@ operations:
     bindings:
       mqtt:
         qos: 0
+        retain: false
+  segmenter_send_status_segmenter_images:
+    action: send
+    channel:
+      $ref: '#/channels/status_segmenter_images'
+    summary: segmenter sends status/segmenter/images
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
         retain: false
   segmenter_send_status_segmenter_metric:
     action: send
@@ -2072,6 +2095,21 @@ components:
       - name: object
         payload:
           object_id: '42'
+    status_segmenter_images:
+      name: status_segmenter_images
+      title: status/segmenter/images
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.segmenter.images.json
+      examples:
+      - name: images
+        payload:
+          images:
+          - image_id: 1
+            sample_id: 1
+            timestamp: '2026-01-01T12:00:00Z'
+            path_on_disk: img/sample_1/00001.jpg
+            file_type: jpg
     status_segmenter_metric:
       name: status_segmenter_metric
       title: status/segmenter/metric (upstream)

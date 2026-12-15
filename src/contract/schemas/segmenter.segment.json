@@ -10,6 +10,7 @@
     "action": {
       "enum": [
         "segment",
+        "list_images",
         "stop",
         "update_config"
       ]
@@ -19,6 +20,12 @@
         "string",
         "array"
       ]
+    },
+    "image_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
     },
     "settings": {
       "type": "object"
