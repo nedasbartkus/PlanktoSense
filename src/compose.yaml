@@ -205,6 +205,8 @@ services:
         VITE_GRAFANA_PORT: ${GRAFANA_PORT:-3001}
     ports:
       - "${FRONTEND_PORT:-3000}:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     logging: *logging
 

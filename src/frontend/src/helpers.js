@@ -1,8 +1,5 @@
 export function makeUrl(path) {
-  const url = new URL(document.URL)
-  url.port = 80
-  url.pathname = path
-  return url
+  return new URL(path, window.location.origin)
 }
 
 export function makeLocalUrl(path) {
