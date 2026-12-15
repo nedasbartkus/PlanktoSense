@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.spectrometer.spectrum.json",
+  "title": "data/spectrometer/spectrum",
+  "description": "Announces one averaged spectrum (one phase of a measurement) written to storage. The spectrum itself stays on disk (paths); only metadata goes over MQTT.",
+  "allOf": [
+    {
+      "$ref": "_defs.json#/$defs/dataEnvelope"
+    }
+  ],
+  "properties": {
+    "values": {
+      "type": "object",
+      "required": [
+        "measurement_id",
+        "kind",
+        "phase",
+        "role",
+        "n_averaged",
+        "integration_time_us",
+        "light_channel",
+        "t_start",
+        "t_end",
+        "saturated_frames",
+        "dropped_frames",
+        "paths",
+        "wavelength_cal_version"
+      ],
+      "properties": {
+        "measurement_id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "measurement",
+            "reference",
+            "dark"
+          ]
+        },
+        "phase": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "dark",
+            "sample",
+            "reference"
+          ]
+        },
+        "n_averaged": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "integration_time_us": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "light_channel": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "settings_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "t_start": {
+          "$ref": "_defs.json#/$defs/isoTime"
+        },
+        "t_end": {
+          "$ref": "_defs.json#/$defs/isoTime"
+        },
+        "saturated_frames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dropped_frames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Files holding this spectrum, one per configured store (empty with raw-only storage)."
+        },
+        "wavelength_cal_version": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

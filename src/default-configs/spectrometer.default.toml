@@ -1,0 +1,116 @@
+# PlanktoSense spectrometer configuration (defaults).
+#
+# This file documents the built-in defaults; a test keeps both identical. To change settings,
+# copy the sections you need to e.g. /data/config/spectrometer.toml and point
+# SPECTROMETER_CONFIG at it. Keys you leave out keep their defaults. Environment variables
+# (docs/services/spectrometer.md) override single values; set-configuration changes values at
+# runtime only.
+
+[acquisition]
+integration_time_us = 10000   # default for phases that do not set their own
+n_average = 100               # frames averaged per phase (on the Rock)
+settle_frames = 2             # frames discarded after every settings change
+saturation_threshold = 16383  # raw counts; 14-bit ADC full scale. TODO(spectrometer-hw): confirm
+saturation_policy = "flag"    # flag: keep + flag SATURATED; drop: exclude saturated frames
+settings_timeout_s = 5.0      # wait for the Red Pitaya to acknowledge a settings change
+
+[method]
+name = "fluorescence"         # fluorescence | absorbance | both
+sequence = ""                 # empty: the sequence named like the method ("both" merges them)
+
+# Spectrometer LEDs, switched by the Red Pitaya (protocol light_channel). 0 = all off.
+# TODO(spectrometer-hw): confirm channel numbers and wavelengths with the Red Pitaya wiring.
+[light_channels]
+1 = { name = "excitation_450", wavelength_nm = 450.0 }
+2 = { name = "led_620", wavelength_nm = 620.0 }
+3 = { name = "led_645", wavelength_nm = 645.0 }
+4 = { name = "led_660", wavelength_nm = 660.0 }
+
+# Measurement sequences. role: dark | sample | reference. Optional per phase:
+# integration_time_us, n_average. Darks are matched to other phases by integration time.
+[sequences.fluorescence]
+phases = [
+  { name = "dark", role = "dark", light_channel = 0 },
+  { name = "sample", role = "sample", light_channel = 1 },
+]
+
+[sequences.absorbance]
+phases = [
+  { name = "dark", role = "dark", light_channel = 0 },
+  { name = "sample_620", role = "sample", light_channel = 2 },
+  { name = "sample_645", role = "sample", light_channel = 3 },
+  { name = "sample_660", role = "sample", light_channel = 4 },
+]
+
+# capture-reference: run with clean (filtered) water in the cell.
+[sequences.reference]
+phases = [
+  { name = "dark", role = "dark", light_channel = 0 },
+  { name = "blank", role = "reference", light_channel = 1 },
+  { name = "reference_620", role = "reference", light_channel = 2 },
+  { name = "reference_645", role = "reference", light_channel = 3 },
+  { name = "reference_660", role = "reference", light_channel = 4 },
+]
+
+# capture-dark: a fallback dark for measurements whose sequence has none.
+[sequences.dark]
+phases = [
+  { name = "dark", role = "dark", light_channel = 0 },
+]
+
+# Chlorophyll-a fluorescence band integral (result in RFU = counts·nm/ms).
+[fluorescence]
+sample_phase = "sample"
+blank_phase = ""                          # e.g. "blank" to subtract the clean-water blank
+band_nm = [670.0, 700.0]                  # emission band
+shoulders_nm = [[640.0, 655.0], [715.0, 730.0]]  # linear baseline windows
+expected_peak_nm = [675.0, 695.0]         # PEAK_SHIFTED outside this
+peak_search_nm = [655.0, 715.0]
+min_snr = 10.0                            # LOW_SNR below this
+excitation_reference = false              # monitor reading = 1.0; no photodiode planned (false = off)
+fatal_flags = ["FRAMES_DROPPED", "NO_DARK", "NO_REFERENCE", "SATURATED"]
+
+# Multi-wavelength absorbance against the clean-water reference.
+# PLACEHOLDER coefficients (Jeffrey & Humphrey 1975 trichromatic shape for acetone extracts),
+# NOT valid for in vivo absorbance with LEDs. TODO(chlorophyll-cal): replace, then set
+# placeholder = false.
+[absorbance]
+half_width_nm = 5.0        # average I over wavelength ± this
+intercept = 0.0
+path_length_cm = 1.0       # TODO(spectrometer-hw): real cell path length
+placeholder = true
+min_snr = 3.0
+fatal_flags = ["FRAMES_DROPPED", "NO_DARK", "NO_REFERENCE", "SATURATED"]
+turbidity = false          # or { name = "750", wavelength_nm = 750.0 } (needs a 750 nm LED)
+channels = [
+  { name = "620", wavelength_nm = 620.0, sample_phase = "sample_620", reference_phase = "reference_620", coefficient = -0.08 },
+  { name = "645", wavelength_nm = 645.0, sample_phase = "sample_645", reference_phase = "reference_645", coefficient = -1.54 },
+  { name = "660", wavelength_nm = 660.0, sample_phase = "sample_660", reference_phase = "reference_660", coefficient = 11.85 },
+]
+
+[schedule]
+measure_interval_s = 60.0   # between measurement starts while running (0 = back to back)
+idle_mode = "off"           # off: LEDs off between measurements; live: stream + preview
+reference_max_age_h = 24.0  # older references add STALE_REFERENCE
+dark_max_age_h = 24.0       # capture-dark darks are used as fallback while younger than this
+
+[storage]
+stores = ["npz"]            # any of npz, hdf5 (needs h5py), raw (raw frames, ~69 GB/h at full rate)
+spectra_dir = "/data/spectra"
+raw_chunk_frames = 1024     # frames per raw .bin chunk
+retention_interval_s = 60.0
+
+[retention]
+max_gb = 50.0               # 0 = no size limit
+max_age_days = 30.0         # 0 = keep forever
+min_free_gb = 5.0           # never let the disk get fuller than this
+warn_fraction = 0.9         # warn at this fraction of max_gb
+
+[publish]
+preview_interval_s = 2.0    # data/spectrometer/preview rate limit
+stats_interval_s = 5.0      # data/spectrometer/stats period
+preview_points = 256
+
+[calibration]
+wavelength = ""             # wavelength calibration JSON; empty: device INFO, else simulator default
+chlorophyll = []            # chlorophyll calibration JSON files (one per method)

@@ -1,7 +1,12 @@
-import "./styles.css"
-
 import Stream from "../Stream.jsx"
+import PageLayout from "../../../components/PageLayout.jsx"
 
 export default function PreviewNodeRed() {
-  return <Stream />
+  return (
+    <PageLayout title="Preview stream">
+      <section class="panel">
+        <Stream />
+      </section>
+    </PageLayout>
+  )
 }

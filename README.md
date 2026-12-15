@@ -39,6 +39,7 @@ Full contract: [`contract/asyncapi.yaml`](./src/contract/asyncapi.yaml) and the 
 | oxygen, ph, salinity, pressure, optical, classifier | `sensor/<name>` | `status/<name>`, `data/<name>`, `health/<name>` |
 | spectrometer | `sensor/spectrometer` | `status/…`, `data/spectrometer/chunk`, `data/spectrometer/preview`, `health/…` |
 | recorder | `sensor/recorder`, plus it subscribes to `data/#` and `status/#` | `status/recorder`, `health/recorder` |
+| metrics | `sensor/metrics`, plus it subscribes to `data/#` and `status/#` and `health/#` | `status/metrics`, `health/metrics`, Prometheus exposed on internal port 8000 |
 | backend / frontend (upstream Node, not containerised yet) | `factory/*`, `config/wifis*`, `software-updater*`, `led-operating-time` | — |
 
 ## Running it
@@ -80,9 +81,32 @@ Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `j
 3. Uncomment the `devices:` you need in [`compose.hardware.yaml`](./src/compose.hardware.yaml). They're placeholders for UART (TMC2209), USB serial (PyroScience), FT232H, the camera and the NPU. No `privileged`.
 4. Run `just up`, which is `docker compose -f compose.yaml -f compose.hardware.yaml up -d --build`.
 
-With `HAL=real`, any device whose driver is still a stub publishes `status/<name>: {"status": "error", "detail": "not implemented: ..."}`, or replies with an error, and keeps running. The hardware image (`UV_GROUPS=hardware`) still lists Raspberry Pi libraries; replacing them is part of the Rock 5B TODOs.
+With `HAL=real`, any device whose driver is still a stub publishes `status/<name>: {"status": "error", "detail": "not implemented: ..."}`, or replies with an error, and keeps running. The hardware image (`UV_GROUPS=hardware`) still lists Raspberry Pi libraries; replacing them is part of the Rock 5B TODOs. Factory init/reset seeds `calibration.json` from [`src/default-configs/calibration.json`](./src/default-configs/calibration.json) (upstream pixel-size defaults); those values still need validating for the Rock 5B camera.
 
 Cross-build arm64 images on a laptop with `just build-arm64` (needs docker buildx).
+
+### Device frontend, Node-RED and the reverse proxy
+
+`just mock` / `just up` also builds and starts:
+
+- the SolidJS frontend at <http://localhost:3000> (`FRONTEND_PORT` overrides the host port). It is a static Vite build served by nginx, with an SPA fallback for client-side routes. The browser connects to the MQTT WebSocket broker on port 9001.
+
+- an nginx reverse proxy at <http://localhost/> (`PROXY_PORT` overrides host port 80). The upstream frontend hardcodes API calls to port 80, so the proxy routes `/api/` to the backend on the host (:4000), `/ps/node-red-v2/` and `/admin/ps/node-red-v2/` to Node-RED on the host (:1880), and everything else to the frontend. The frontend remains directly reachable on port 3000.
+
+Node-RED is not containerised, because its setup/factory/network/timezone/reboot nodes use host systemd, D-Bus, I²C and Pi-specific scripts, which a container cannot provide by default. Start it on the host with `cd src/node-red && just setup-host && just dev-host` (editor at <http://localhost:1880/admin/ps/node-red-v2>, dashboard at <http://localhost:1880/ps/node-red-v2/ui>). `just setup-host` installs the pinned `lib/` and `node-red/` dependencies and seeds the global context. A minimal [`flows.json`](./src/node-red/flows.json) is committed so `/ps/node-red-v2/dashboard/setup` and `/ps/node-red-v2/dashboard` respond; import your real device flows via the editor to replace it. On the Rock 5B, use the upstream `just setup` / `just dev` recipes and adapt the Pi-specific paths.
+
+The backend stays on the host (proxy routes `/api/` to `localhost:4000`). Its defaults still match the upstream Raspberry Pi layout, but data/config/upload paths and ports are overridable with `PLANKTOSCOPE_*` variables. With `PLANKTOSCOPE_MOCK=1`, `just -f src/backend/justfile dev-mock` starts a hardware-free backend that serves capture/reset/upload without D-Bus, I²C or a Pi camera; see [`src/backend/README.md`](./src/backend/README.md). On the Rock 5B, leave `PLANKTOSCOPE_MOCK` unset for the real HALs. Live sensor data and Grafana do not need the backend because they flow directly through MQTT.
+
+### Monitoring with Grafana
+
+`just mock` / `just up` also starts Prometheus and Grafana:
+
+- Grafana: <http://localhost:3001> (default `admin` / `admin`. Set `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` in `src/.env` to change). Host port 3000 is reserved for the frontend. The "Live sensors" dashboard is already provisioned.
+- Prometheus: <http://localhost:9090>. `just monitoring` prints both URLs.
+
+The `metrics` container bridges MQTT to Prometheus. Every numeric scalar in a `data/<name>` envelope becomes a `planktosense_value` gauge labelled `service`, `metric` and `unit`. String fields (currently the classifier's `label`) become extra labels. Retained health and status drive `planktosense_service_up` and `planktosense_service_error`. Spectrometer previews are reduced to `planktosense_spectrum_peak_wavelength`, `planktosense_spectrum_peak_counts` and `planktosense_spectrum_total_counts` plus generic array summaries; raw images, raw spectra and classifier's string label are intentionally not metrics.
+
+The bridge only subscribes to MQTT topics, so the same setup uses mock data on a laptop and real sensors on the Rock 5B. On the Rock, `AUTOSTART=0`, so start acquisition before expecting data, and note that stub real HALs publish `status/<name>: {"status": "error"}` until their drivers exist. Measurement samples expire after `METRICS_TTL` seconds (default 300) so stopped sensors do not leave a frozen value. Prometheus keeps history for `PROMETHEUS_RETENTION` (30d). Ports and credentials are overridable through `src/.env`.
 
 ## Adding a new sensor service
 
@@ -143,17 +167,18 @@ Actuators work the same way: subclass `Service` with `command_family = "actuator
 | Path | What |
 |---|---|
 | [`src/compose.yaml`](./src/compose.yaml), [`src/compose.hardware.yaml`](./src/compose.hardware.yaml) | the stack (mock default) and the Rock 5B override |
-| [`src/justfile`](./src/justfile) | `just mock / up / down / logs / sub / test / lint / build-arm64` |
+| [`src/justfile`](./src/justfile) | `just mock / up / down / logs / sub / monitoring / test / lint / build-arm64` |
 | [`src/broker/`](./src/broker) | Mosquitto config, ACL example, and how to enable auth |
 | [`src/contract/`](./src/contract) | the MQTT spec: AsyncAPI 3.0 and JSON Schemas |
 | [`src/docs/`](./src/docs) | [`common.md`](./src/docs/common.md) (base library) and [`services/`](./src/docs/services) (one page per service) |
-| [`src/docker/`](./src/docker) | the shared Python service image, the segmenter image, the entrypoint |
+| [`src/monitoring/`](./src/monitoring) | Prometheus scrape config and Grafana provisioning (datasource, dashboard) |
+| [`src/docker/`](./src/docker) | the shared Python service image, the segmenter image, the frontend Node image (plus an optional, unused Node-RED stage), and the nginx configs |
 | [`provisioning/setup.sh`](./provisioning/setup.sh) | Rock 5B host setup (iptables-legacy, Docker CE) |
 | [`src/common/`](./src/common) | `planktosense_common`: the `Service` / `SensorService` base, HAL selection, validation, healthcheck |
 | [`src/controller/`](./src/controller) | one folder per service: `main.py`, `hal.py`, `tests/` |
 | [`src/tests/contract/`](./src/tests/contract) | contract tests |
 | [`src/segmenter/`](./src/segmenter) | upstream segmenter (unchanged, containerised) |
-| `src/backend/`, `src/frontend/`, `src/node-red/`, `src/lib/` | upstream Node code (`lib/mqtt.js`, `lib/scope.js`); not containerised yet, frontend tech TBD |
+| `src/backend/`, `src/frontend/`, `src/node-red/`, `src/lib/` | upstream Node code (`lib/mqtt.js`, `lib/scope.js`); only the frontend is containerised, backend and Node-RED stay on the host |
 | `src/os/`, the top of `src/justfile`, `src/**/*.service` | upstream Raspberry Pi / systemd setup, marked "TODO Adjust to Rock 5B" |
 | `src/default-configs/` | upstream `hardware.json` / `config.json` defaults (seeds `/data/config/hardware.json`) |
 | `hardware/`, `Spec.kicad_*` | PCB (KiCad) |

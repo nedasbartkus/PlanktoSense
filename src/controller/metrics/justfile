@@ -1,0 +1,3 @@
+# services run in Docker (see ../../compose.yaml); this is for local dev
+dev:
+    cd .. && MQTT_HOST=${MQTT_HOST:-localhost} uv run --no-default-groups python -m metrics.main

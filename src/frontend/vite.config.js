@@ -23,6 +23,9 @@ export default defineConfig({
       "192.168.4.1",
     ],
   },
+  resolve: {
+    dedupe: ["mime", "mqtt", "observable-polyfill", "p-event"],
+  },
   build: {
     target: "esnext",
   },
