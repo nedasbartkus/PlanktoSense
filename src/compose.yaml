@@ -132,10 +132,9 @@ services:
     command: ["python", "-m", "spectrometer.main"]
     environment:
       <<: *python-env
+      AUTOSTART: "0"              # measurements are requested on demand
       SPECTRUM_STORE: "npz,raw"   # raw chunks too, so data/spectrometer/chunk shows up
       RETENTION_MAX_GB: "1"       # keep a laptop disk safe
-      MEASURE_INTERVAL: "30"      # one measurement every 30 s
-      IDLE_MODE: "live"           # live preview between measurements
     healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "spectrometer"] }
 
   classifier:

@@ -49,6 +49,26 @@ format.
 Paho MQTT 1.6.1 is pinned; the publisher and example subscriber select Paho's
 version-1 callback API when running on Paho 2.x.
 
+## Optional LP5814 LED control
+
+The STEMlab app can also receive Rock commands for its LP5814 spectroscopy
+driver. It subscribes to
+`actuator/stemlab-fpga/<device_id>/light` and publishes a QoS 1 acknowledgement
+to `status/stemlab-fpga/<device_id>/light`. The request uses logical channel
+0–4: 0 is off and 1–4 map to LP5814 OUT0–OUT3 (schematic terminals J13, J12,
+J11 and J10). Switching always turns all outputs off before enabling one
+channel. Camera LEDs remain controlled independently by the Rock.
+
+To enable it, first verify the Linux I2C device for STEMlab E1 pins 9/10, then
+set `led_control.enabled`, that device path, and the LP5814 address in
+`config.yaml`. `currents_ma` must contain safe, measured operating currents
+for all four installed LEDs; the driver intentionally has no guessed current
+defaults. Until configured, LED control is disabled. Configure the STEMlab
+broker host to the Rock's MQTT address and make `publisher.device_id` match
+`STEMLAB_FPGA_DEVICE_ID` on the Rock. The Rock waits for each acknowledgement
+before acquisition settings are applied and fails the phase on a rejection or
+timeout.
+
 ## Folder map
 
 - `docs/` — architecture, FPGA/electronics interface checklist and deployment.
@@ -128,6 +148,7 @@ Replug the cable, wait about 30 seconds, then check:
 # Rock
 networkctl status enP4p65s0   # shows 10.42.0.1 and the offered lease
 ssh root@10.42.0.104
+root
 ```
 
 After reflashing, SSH may report a changed host key. Remove the old one with
@@ -154,9 +175,9 @@ around slow connections to `pypi.org` (see Troubleshooting).
 # Rock
 docker run --rm --network host --add-host pypi.org:151.101.128.223 \
   -v /tmp/wheels:/w ghcr.io/astral-sh/uv:python3.13-bookworm-slim \
-  pip wheel --no-deps -w /w paho-mqtt==1.6.1
+  pip wheel --no-deps -w /w paho-mqtt==1.6.1 smbus2==0.5.0
 
-scp /tmp/wheels/paho_mqtt-1.6.1-*.whl root@10.42.0.104:/root/
+scp /tmp/wheels/paho_mqtt-1.6.1-*.whl /tmp/wheels/smbus2-0.5.0-*.whl root@10.42.0.104:/root/
 ```
 
 ```sh
@@ -164,12 +185,13 @@ scp /tmp/wheels/paho_mqtt-1.6.1-*.whl root@10.42.0.104:/root/
 cd /opt/stemlab-fpga/rp
 python3 -m venv --system-site-packages .venv
 . .venv/bin/activate
-pip install --no-index /root/paho_mqtt-1.6.1-*.whl
+pip install --no-index /root/paho_mqtt-1.6.1-*.whl /root/smbus2-0.5.0-*.whl
 ```
 
-If the app reports another missing module, check `requirements.txt` and copy
-that package over too. Compiled packages such as NumPy must match the board's
-Python version and ARM architecture (`python3 --version; uname -m`).
+`smbus2` is only used when LP5814 control is enabled. If the app reports another
+missing module, check `requirements.txt` and copy that package over too.
+Compiled packages such as NumPy must match the board's Python version and ARM
+architecture (`python3 --version; uname -m`).
 
 ### 5. Subscribe on the Rock
 

@@ -4,6 +4,10 @@ Do not implement `HardwareSource` until the following are confirmed with the
 FPGA/electronics owner. There are deliberately no guessed addresses, register
 values, frame formats or trigger semantics in this software.
 
+This checklist is for spectrometer frame acquisition. The separate LP5814 LED
+driver is implemented, but enabling it still requires verifying the Linux I2C
+bus mapping and entering safe operating currents for the installed LEDs.
+
 - [ ] Bitstream and overlay loading method, filenames and lifecycle.
 - [ ] Register map: addresses, widths, access semantics and reset behavior.
 - [ ] Memory map: DMA buffer address, size, layout, ownership and cache rules.

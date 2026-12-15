@@ -11,15 +11,19 @@ Red Pitaya ──TCP (PSF0)──▶ acquisition client ─▶ measurement contr
                                                   (phases, settings)       (N frames → 1)
    ─▶ processing ─▶ chlorophyll method ─▶ storage (npz / hdf5 / raw) + MQTT (results, status)
       (dark, nm, /ms)  (fluorescence / absorbance)
+
+Rock ──MQTT request/ack──▶ STEMlab LP5814 ──I²C──▶ spectroscopy LEDs
 ```
 
 The agreed data flow is [`diagrams/spectrometer-dataflow.d2`](../../../diagrams/spectrometer-dataflow.d2).
 The binary protocol is specified in [spectrometer-protocol.md](spectrometer-protocol.md).
 The old design (AD9266 + Arty S7 + FT232H USB) is obsolete.
 
-**Status:** the whole pipeline runs and is tested against a simulator and a fake Red Pitaya
-server. Real hardware needs the Red Pitaya program (it follows the protocol), a wavelength
-calibration and chlorophyll standards. See [What's left for real hardware](#whats-left-for-real-hardware).
+**Status:** the Rock acquisition pipeline is tested against a simulator and fake Red Pitaya
+server. LP5814 register writes and MQTT request/acknowledgements have hardware-free tests, but
+have not been exercised on a STEMlab board. Real use still needs the Red Pitaya frame server,
+verified I2C device mapping and LED currents, wavelength calibration and chlorophyll standards.
+See [What's left for real hardware](#whats-left-for-real-hardware).
 
 ## The bulk-data rule
 
@@ -36,7 +40,7 @@ At the full line rate the sensor produces about **19 MB/s. Raw frames never go o
 |---|---|---|
 | Frame source (HAL) | [`hal.py`](../../controller/spectrometer/hal.py), [`sources/`](../../controller/spectrometer/sources) | `FrameSource`: `apply_settings()` → `settings_id`, `start_stream()`, `stop_stream()`, `read_frames()` → `FrameBatch` arrays, `stats()` |
 | Protocol | [`protocol.py`](../../controller/spectrometer/protocol.py) | PSF0 v0 envelope, CRC, FRAME/COMMAND/REPLY/INFO/HEARTBEAT, resyncing `StreamDecoder`. Shared by the client and the fake server |
-| Measurement controller | [`measurement.py`](../../controller/spectrometer/measurement.py) | runs a sequence of phases; for each phase it applies the settings, waits for the ack and keeps only frames with that `settings_id` |
+| Measurement controller | [`measurement.py`](../../controller/spectrometer/measurement.py) | switches and acknowledges the spectroscopy LED, applies acquisition settings, then keeps only frames with that `settings_id` |
 | Averager | [`averager.py`](../../controller/spectrometer/averager.py) | groups frames by phase + settings (never mixes them), drops `SETTINGS_CHANGING` and settle frames, checks saturation on raw frames, averages N |
 | Processing | [`analysis/…/processing.py`](../../analysis/planktosense_analysis/processing.py) | dark subtraction (matched by integration time), counts per ms, pixel → nm, blank subtraction |
 | Chlorophyll | [`analysis/…/chlorophyll/`](../../analysis/planktosense_analysis/chlorophyll) | pluggable `ChlorophyllMethod`s + `ChlorophyllCalibration` |
@@ -59,7 +63,8 @@ without the service stack. The controller depends on it by path, and the Docker 
 
 ### Who drives what
 
-- The **Red Pitaya** switches the spectrometer LEDs (`light_channel` in the protocol): 450 nm excitation, and 620 / 645 / 660 nm for absorbance.
+- The **Rock** sends each `light_channel` over MQTT and waits for the STEMlab acknowledgement before applying acquisition settings.
+- The **STEMlab LP5814** controls only the spectroscopy LEDs. Logical channels 0–4 mean off and OUT0–OUT3 respectively; the schematic maps OUT0→J13, OUT1→J12, OUT2→J11 and OUT3→J10. Each phase turns all outputs off before enabling its one channel.
 - The **Rock** drives the camera LEDs (`light` service) and all pumps (`pump` service).
 - There's no excitation-monitor photodiode, so the frame field `aux_monitor` stays 0 and intensity normalisation is off.
 
@@ -71,12 +76,13 @@ A measurement is a **sequence of phases** defined in config. Each phase has a `r
 
 | Sequence | Phases (light channel) | Used by |
 |---|---|---|
-| `fluorescence` | `dark` (0), `sample` (1 = 450 nm) | `method=fluorescence` |
+| `fluorescence` | `dark` (0), `sample` (1), `sample_620` (2), `sample_645` (3), `sample_660` (4) | `method=fluorescence`; one spectrum saved per LED |
 | `absorbance` | `dark` (0), `sample_620` (2), `sample_645` (3), `sample_660` (4) | `method=absorbance` |
 | `reference` | `dark`, `blank` (1), `reference_620/645/660` (2/3/4) | `capture-reference` (clean water in the cell) |
 | `dark` | `dark` | `capture-dark` |
 
 - `method=both` runs the fluorescence and absorbance phases in one measurement and publishes two results.
+- Fluorescence stores all four LED spectra with their phase, channel and timing metadata. The current fluorescence estimator uses the `sample` phase (channel 1); combining channels in the scientific estimate requires a separately validated analysis change.
 - **References.** A clean-water reference is captured on demand with `capture-reference`. It's stored under `references/`, reloaded at startup, and used by every following measurement. A reference older than `reference_max_age_h` adds `STALE_REFERENCE`. TODO: automate this with the pumps once the fluidics have a filtered-water path.
 - **Darks.** Every default sequence measures its own dark. A `capture-dark` dark is used only as a fallback, for sequences without one.
 
@@ -159,23 +165,40 @@ References and darks always go to `references/<kind>_<id>.npz`.
 
   The newest reference and dark are never deleted. At 90 % of the limit, `data/spectrometer/stats` sets `storage_warning` and `status/spectrometer` says so. If the limits can't be met, raw writing pauses.
 
-## Red Pitaya Ethernet ingress
+## STEMlab LED control and Red Pitaya Ethernet ingress
 
-The Red Pitaya is a data source, not an MQTT client. The Rock 5B's `spectrometer`
-service receives its Ethernet stream, writes raw spectra to local files, and
-publishes only chunk metadata and small previews to Mosquitto. This keeps the
-high-rate FPGA stream out of MQTT and uses the existing `sensor/spectrometer`,
-`status/spectrometer`, `health/spectrometer`, and `data/spectrometer/...` topics.
+The low-rate LED control path uses Mosquitto: the Rock publishes
+`{"request_id":"…","light_channel":1}` to
+`actuator/stemlab-fpga/<device_id>/light`; the STEMlab app changes the LP5814
+and responds on `status/stemlab-fpga/<device_id>/light`. Commands and replies
+are QoS 1 and not retained. The Rock waits for a matching successful reply
+before acquisition settings are applied; a rejection or timeout fails that
+phase. Set `SPECTROMETER_LIGHT_CONTROL=1` on the Rock and configure the same
+`STEMLAB_FPGA_DEVICE_ID` on both hosts.
 
-The receiver transport is not implemented yet. Before enabling it, define the
-wire protocol, including framing, timestamps, sequence numbers, byte order,
-reconnect behavior, and how the receiver reports dropped or invalid frames.
+On the STEMlab, enable `led_control` in its ignored `config.yaml`, provide the
+verified Linux I2C device for E1 pins 9/10, and set all four safe LED currents
+in mA. The LP5814's current limit is not an LED setpoint; currents must come
+from the installed LEDs' specifications and be checked against the wiring.
+Without that explicit configuration, the driver remains disabled and outputs
+stay off. The physical Linux I2C bus number has not been established here.
+
+The high-rate spectra still travel from the Red Pitaya to the Rock over TCP,
+not MQTT. The Rock writes raw spectra locally and publishes only metadata and
+small previews to Mosquitto. The STEMlab MQTT frame publisher is not the PSF0
+frame server used by the Rock spectrometer service; real frame acquisition
+still requires that server and the FPGA interface.
+
+The PSF0 protocol for frames is specified in
+[spectrometer-protocol.md](spectrometer-protocol.md).
 
 ## Topics
 
 | Direction | Topic | Payload |
 |---|---|---|
 | in | `sensor/spectrometer` | see the actions below |
+| out | `actuator/stemlab-fpga/<device_id>/light` | internal LED request: `request_id`, `light_channel` (0–4); QoS 1, non-retained |
+| in | `status/stemlab-fpga/<device_id>/light` | internal LED acknowledgement: matching `request_id`, `ok`, `light_channel`, optional `error`; QoS 1, non-retained |
 | out | `status/spectrometer` (retained) | `{"status": "idle" \| "running" \| "error" …, "detail"}`. The detail shows progress (`measurement <id>: sample (2/2)`), the last result, link errors and storage warnings |
 | out | `data/spectrometer/spectrum` | envelope, one per averaged phase: `measurement_id, kind, phase, role, n_averaged, integration_time_us, light_channel, settings_id, t_start, t_end, saturated_frames, dropped_frames, paths[], wavelength_cal_version` |
 | out | `data/spectrometer/chlorophyll` | envelope, one per method: `chlorophyll` (absent if it can't be computed), `relative_value`, `relative_unit`, `ok`, `flags[]`, `method`, `measurement_id`, `calibration_version`, `wavelength_cal_version`, `placeholder_coefficients`, plus diagnostics (`snr`, `peak_nm`, `absorbance_660`, …). `unit.chlorophyll` is `RFU`, `AU` or `ug/L` |
@@ -184,13 +207,14 @@ reconnect behavior, and how the receiver reports dropped or invalid frames.
 | out | `data/spectrometer/chunk` | `{"path", "t_start", "t_end", "n_spectra"}` per raw chunk (raw storage only). Unchanged from the placeholder, so the recorder keeps working |
 | out | `health/spectrometer` (retained, Last Will) | `online` / `offline` |
 
-All schemas are in [`contract/schemas/`](../../contract/schemas) (`*spectrometer*.json`).
+Public spectrometer service schemas are in [`contract/schemas/`](../../contract/schemas)
+(`*spectrometer*.json`); the internal LED request/acknowledgement is documented above.
 
 ### Actions (`sensor/spectrometer`)
 
 | Action | Parameters | Effect / reply `result` |
 |---|---|---|
-| `start` | | run the measurement sequence every `measure_interval` s (first one immediately) until `stop` |
+| `start` | | run the measurement sequence immediately, then every `measure_interval` s until `stop` |
 | `stop` | | cancel any running measurement, stream off, LEDs off |
 | `measure` | `sequence`? | run one measurement now. Returns `measurement_id`, the files and the results |
 | `capture-reference` | | run the `reference` sequence with **clean water** in the cell and keep it as the reference |
@@ -199,6 +223,17 @@ All schemas are in [`contract/schemas/`](../../contract/schemas) (`*spectrometer
 | `get-configuration` | | config, device info, source, calibration versions, reference age, stats |
 | `set-configuration` | `integration_time_us`, `n_average`, `settle_frames`, `saturation_threshold`, `saturation_policy`, `method`, `sequence`, `sequences`, `measure_interval`, `idle_mode`, `sample_interval` | change values at runtime (not persisted) |
 | `status` | | last published status |
+
+By default, the Compose stack does not start spectrometer acquisitions automatically. Request one
+spectrum by sending `{"action":"measure"}` to `sensor/spectrometer`. For example, from `src/`:
+
+```sh
+docker compose exec mosquitto mosquitto_rr -V 5 \
+  -t sensor/spectrometer -e reply/spectrometer \
+  -m '{"action":"measure"}'
+```
+
+An explicit `start` command enables periodic measurements at `measure_interval`; `stop` ends them.
 
 Only one measurement runs at a time; commands wait for the running one. Link errors (Red Pitaya
 unreachable) are reported in `status/spectrometer` and retried. They don't stop the service.
@@ -225,6 +260,9 @@ you change; unknown keys are errors.
 | `SPECTROMETER_SOURCE` | from `HAL` | `simulator` \| `replay` \| `redpitaya` \| `gaudi` |
 | `REDPITAYA_HOST` / `REDPITAYA_PORT` | `redpitaya.local` / `5555` | Red Pitaya server |
 | `SPECTROMETER_CONFIG` | none | TOML config file |
+| `SPECTROMETER_LIGHT_CONTROL` | off | send MQTT LED commands to the configured STEMlab |
+| `STEMLAB_FPGA_DEVICE_ID` | `demo` | STEMlab device ID used in the LED command/ack topics |
+| `STEMLAB_LED_ACK_TIMEOUT_S` | `5` | seconds to wait for each LED acknowledgement |
 | `AUTOSTART` | off | `start` after the first MQTT connection |
 | `INTEGRATION_TIME_US` | `10000` | default integration time of phases |
 | `N_AVERAGE` | `100` | frames averaged per phase |
@@ -250,7 +288,7 @@ you change; unknown keys are errors.
 ## Running it
 
 ```sh
-just mock            # whole stack, spectrometer on the simulator (a measurement every 30 s, live preview)
+just mock            # whole stack; request spectrometer measurements on demand
 just fake-hw         # spectrometer over TCP to a fake Red Pitaya container
 FAKE_REDPITAYA_FAULTS="drop=0.01,crc=0.001,disconnect=20000" just fake-hw
 just sub 'data/spectrometer/#'
@@ -330,7 +368,9 @@ This needs the recorder team's decision (and a `PRAGMA user_version` migration).
 ## What's left for real hardware
 
 `TODO(spectrometer-hw)`:
-- [ ] Red Pitaya ARM program that implements [the protocol](spectrometer-protocol.md). It can import `protocol.py`; the fake server shows the expected behaviour. Also confirm the LED channel numbers and wavelengths, the ADC full scale (14-bit average or a sum?) and the integration time limits.
+- [ ] Red Pitaya ARM program that implements [the protocol](spectrometer-protocol.md). It can import `protocol.py`; the fake server shows the expected behaviour. Confirm the ADC full scale (14-bit average or a sum?) and integration-time limits.
+- [ ] STEMlab deployment: verify the Linux I2C bus for E1 pins 9/10, configure the LP5814 device path and calibrated currents, and confirm the installed LEDs' wavelengths. The schematic's logical mapping is 1–4 → OUT0–OUT3 → J13/J12/J11/J10.
+- [ ] Ensure the STEMlab app can reach the Rock's MQTT broker and uses the same device ID as the Rock's `STEMLAB_FPGA_DEVICE_ID`.
 - [ ] Network: fixed IP for the Red Pitaya, `REDPITAYA_HOST` in `compose.hardware.yaml`, and chrony on the Red Pitaya.
 - [ ] Wavelength calibration of the real sensor (lamp lines → `fit_wavelength_calibration`).
 - [ ] Run `just bench-spectrometer` on the Rock 5B and record the numbers above.

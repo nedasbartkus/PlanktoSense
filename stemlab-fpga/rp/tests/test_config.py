@@ -27,3 +27,39 @@ def test_config_rejects_invalid_environment_values(tmp_path, monkeypatch):
 def test_config_rejects_missing_explicit_file(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_config(str(tmp_path / "missing.yaml"))
+
+
+def test_led_control_configuration_requires_device_and_four_current_setpoints(tmp_path):
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        "led_control:\n"
+        "  enabled: true\n"
+        "  i2c_device: /dev/i2c-3\n"
+        "  address: 0x2C\n"
+        "  currents_ma: {1: 10, 2: 12, 3: 14, 4: 16}\n",
+        encoding="utf-8",
+    )
+
+    config = load_config(str(config_path))
+
+    assert config["led_control"]["address"] == 0x2C
+    assert config["led_control"]["currents_ma"] == {
+        1: 10.0,
+        2: 12.0,
+        3: 14.0,
+        4: 16.0,
+    }
+
+
+def test_led_control_rejects_missing_current_configuration(tmp_path):
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        "led_control:\n"
+        "  enabled: true\n"
+        "  i2c_device: /dev/i2c-3\n"
+        "  currents_ma: {1: 10, 2: 12, 3: 14}\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="channels 1, 2, 3 and 4"):
+        load_config(str(config_path))

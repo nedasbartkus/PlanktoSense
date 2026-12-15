@@ -21,15 +21,20 @@ under ``SPECTRA_DIR``; MQTT carries metadata, results and a small preview.
 """
 
 import asyncio
+import json
 import math
+import os
 import threading
 import time
+import uuid
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
 import numpy as np
+import aiomqtt
 from loguru import logger
 
 from planktosense_analysis.chlorophyll import ChlorophyllCalibration, ChlorophyllResult, get_method
@@ -87,6 +92,7 @@ class Capture:
 class SpectrometerService(SensorService):
     name = "spectrometer"
     data_subtopics = ("chunk", "preview", "spectrum", "chlorophyll", "stats")
+    subscriptions = ("status/stemlab-fpga/+/light",)
     default_sample_interval = 0.5
 
     hal: FrameSource
@@ -121,6 +127,19 @@ class SpectrometerService(SensorService):
         self._live_key: GroupKey | None = None
         self._live_averager: FrameAverager | None = None
         self._warning = ""
+        self._light_control_enabled = os.environ.get(
+            "SPECTROMETER_LIGHT_CONTROL", "0"
+        ).strip().lower() in {"1", "true", "yes", "on"}
+        self._stemlab_device_id = os.environ.get("STEMLAB_FPGA_DEVICE_ID", "demo").strip()
+        self._light_ack_timeout_s = float(os.environ.get("STEMLAB_LED_ACK_TIMEOUT_S", "5"))
+        if self._light_control_enabled:
+            if not self._stemlab_device_id or any(
+                char in self._stemlab_device_id for char in "/+#"
+            ):
+                raise ValueError("STEMLAB_FPGA_DEVICE_ID must be one topic segment")
+            if not math.isfinite(self._light_ack_timeout_s) or self._light_ack_timeout_s <= 0:
+                raise ValueError("STEMLAB_LED_ACK_TIMEOUT_S must be positive")
+        self._pending_light_commands: dict[str, asyncio.Future[dict[str, Any]]] = {}
         scenario = getattr(source, "scenario", "")
         self._drop_roles = SCENARIOS[scenario].drop_roles if scenario in SCENARIOS else frozenset()
 
@@ -196,7 +215,10 @@ class SpectrometerService(SensorService):
         self._cancel.set()
         result = await super().handle_stop(payload)
         async with self._source_lock:
-            await self._safe_state()
+            try:
+                await self._safe_state()
+            except SourceError as exc:
+                raise ValueError(f"spectrometer: {exc}") from None
         return result
 
     async def on_shutdown(self) -> None:
@@ -208,9 +230,83 @@ class SpectrometerService(SensorService):
         """Stream off, LEDs off."""
         self._live_key = None
         try:
-            await asyncio.to_thread(self.hal.stop_stream, 2.0)
-        except (SourceError, OSError, NotImplementedError) as e:
-            logger.debug(f"stop_stream: {e}")
+            if self._light_control_enabled:
+                await self._set_stemlab_light(0)
+        finally:
+            try:
+                await asyncio.to_thread(self.hal.stop_stream, 2.0)
+            except (SourceError, OSError, NotImplementedError) as e:
+                logger.debug(f"stop_stream: {e}")
+
+    @property
+    def _light_command_topic(self) -> str:
+        return f"actuator/stemlab-fpga/{self._stemlab_device_id}/light"
+
+    @property
+    def _light_ack_topic(self) -> str:
+        return f"status/stemlab-fpga/{self._stemlab_device_id}/light"
+
+    async def _set_stemlab_light(self, channel: int) -> None:
+        if not self._light_control_enabled:
+            return
+        if self.client is None:
+            raise SourceError("STEMlab MQTT connection is unavailable")
+        request_id = uuid.uuid4().hex
+        loop = asyncio.get_running_loop()
+        reply: asyncio.Future[dict[str, Any]] = loop.create_future()
+        self._pending_light_commands[request_id] = reply
+        try:
+            try:
+                await self.client.publish(
+                    self._light_command_topic,
+                    json.dumps({"request_id": request_id, "light_channel": channel}),
+                    qos=1,
+                    retain=False,
+                )
+            except aiomqtt.MqttError as exc:
+                raise SourceError(f"could not send STEMlab LED command: {exc}") from exc
+            try:
+                response = await asyncio.wait_for(reply, self._light_ack_timeout_s)
+            except asyncio.TimeoutError:
+                raise SourceError(
+                    f"no STEMlab acknowledgement for light channel {channel}"
+                ) from None
+            if response.get("ok") is not True:
+                raise SourceError(
+                    f"STEMlab rejected light channel {channel}: "
+                    f"{response.get('error', 'unknown error')}"
+                )
+            ack_channel = response.get("light_channel")
+            if (
+                isinstance(ack_channel, bool)
+                or not isinstance(ack_channel, int)
+                or ack_channel != channel
+            ):
+                raise SourceError("STEMlab acknowledged a different light channel")
+        finally:
+            self._pending_light_commands.pop(request_id, None)
+
+    def _set_stemlab_light_from_worker(self, channel: int) -> None:
+        if not self._light_control_enabled:
+            return
+        if self._loop is None or self._loop.is_closed():
+            raise SourceError("spectrometer MQTT loop is unavailable")
+        future = asyncio.run_coroutine_threadsafe(self._set_stemlab_light(channel), self._loop)
+        try:
+            future.result(timeout=self._light_ack_timeout_s + 2.0)
+        except FutureTimeoutError:
+            future.cancel()
+            raise SourceError(f"timed out setting STEMlab light channel {channel}") from None
+
+    async def handle_message(self, topic: str, payload: Any) -> None:
+        if topic != self._light_ack_topic or not isinstance(payload, dict):
+            return
+        request_id = payload.get("request_id")
+        if not isinstance(request_id, str):
+            return
+        reply = self._pending_light_commands.get(request_id)
+        if reply is not None and not reply.done():
+            reply.set_result(payload)
 
     async def acquire_once(self) -> None:
         """One tick of the ``start`` loop (every ``sample_interval`` s)."""
@@ -302,7 +398,13 @@ class SpectrometerService(SensorService):
                 asyncio.run_coroutine_threadsafe(self.publish_status(state, detail), self._loop)
 
         controller = MeasurementController(
-            self.hal, self.config.acquisition, on_frames=on_frames, on_phase=on_phase
+            self.hal,
+            self.config.acquisition,
+            on_frames=on_frames,
+            on_phase=on_phase,
+            on_light_channel=(
+                self._set_stemlab_light_from_worker if self._light_control_enabled else None
+            ),
         )
         averaged = controller.run(seq, self._cancel, stop_after=True)
         for store in raw_stores:
@@ -535,6 +637,8 @@ class SpectrometerService(SensorService):
         phase = next((p for p in seq.phases if p.role is PhaseRole.SAMPLE), seq.phases[0])
         info = self.hal.info()
         if self._live_key is None or self._live_key.light_channel != phase.light_channel:
+            if self._light_control_enabled:
+                self._set_stemlab_light_from_worker(phase.light_channel)
             self.hal.start_stream()
             sid = self.hal.apply_settings(phase.settings)
             self._live_key = GroupKey("live", sid, phase.integration_time_us, phase.light_channel)

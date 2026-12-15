@@ -23,6 +23,12 @@ DEFAULTS = {
         "qos": 0,
     },
     "source": {"type": "simulated", "n_pixels": 2048, "line_rate_hz": 10.0},
+    "led_control": {
+        "enabled": False,
+        "i2c_device": "",
+        "address": 0x2C,
+        "currents_ma": {},
+    },
     "preprocessing": {
         "averaging_count": 1,
         "dark_frame_path": None,
@@ -105,6 +111,7 @@ def _validate_config(config: Dict[str, Any]) -> None:
     broker = config["broker"]
     publisher = config["publisher"]
     source = config["source"]
+    led_control = config["led_control"]
     preprocessing = config["preprocessing"]
 
     if not broker["host"]:
@@ -137,3 +144,27 @@ def _validate_config(config: Dict[str, Any]) -> None:
         raise ValueError("preprocessing.averaging_count must be positive")
     if preprocessing["pixel_bin"] <= 0:
         raise ValueError("preprocessing.pixel_bin must be positive")
+    if not isinstance(led_control["enabled"], bool):
+        raise ValueError("led_control.enabled must be a boolean")
+    if led_control["enabled"]:
+        from .led_control import i2c_bus_number
+
+        i2c_bus_number(led_control["i2c_device"])
+        address = led_control["address"]
+        if isinstance(address, bool) or not isinstance(address, int) or not 0x03 <= address <= 0x77:
+            raise ValueError("led_control.address must be a 7-bit I2C address")
+        try:
+            currents = {
+                int(channel): float(current)
+                for channel, current in led_control["currents_ma"].items()
+                if not isinstance(current, bool)
+            }
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError("led_control.currents_ma must map channels 1..4 to mA") from exc
+        if set(currents) != {1, 2, 3, 4} or len(currents) != len(led_control["currents_ma"]):
+            raise ValueError("led_control.currents_ma must configure channels 1, 2, 3 and 4")
+        if any(
+            not math.isfinite(current) or not 0 < current <= 51 for current in currents.values()
+        ):
+            raise ValueError("LED currents must be in the range (0, 51] mA")
+        led_control["currents_ma"] = currents

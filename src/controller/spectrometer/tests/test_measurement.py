@@ -72,6 +72,32 @@ def test_per_phase_n_average():
     assert dark.n_averaged == 7
 
 
+def test_led_is_switched_before_settings_and_turned_off_after_measurement():
+    events = []
+
+    class LoggingSource(SimulatedFrameSource):
+        def apply_settings(self, settings, timeout=5.0):
+            events.append(("settings", settings.light_channel))
+            return super().apply_settings(settings, timeout)
+
+    source = LoggingSource(SpectrumSimulator(SimulatorConfig(seed=3)), realtime=False)
+    controller = MeasurementController(
+        source,
+        AcquisitionOptions(n_average=1, settle_frames=0),
+        on_light_channel=lambda channel: events.append(("light", channel)),
+    )
+
+    controller.run(SEQ)
+
+    assert events == [
+        ("light", 0),
+        ("settings", 0),
+        ("light", 1),
+        ("settings", 1),
+        ("light", 0),
+    ]
+
+
 def test_saturation_is_counted_on_raw_frames():
     src = sim_source(light_scale=30.0)
     _, sample = MeasurementController(src, AcquisitionOptions(n_average=10)).run(SEQ)
@@ -84,11 +110,15 @@ class SilentSource(SimulatedFrameSource):
 
 
 def test_phase_timeout():
+    channels = []
     ctrl = MeasurementController(
-        SilentSource(), AcquisitionOptions(n_average=5, phase_margin_s=0.3)
+        SilentSource(),
+        AcquisitionOptions(n_average=5, phase_margin_s=0.3),
+        on_light_channel=channels.append,
     )
     with pytest.raises(SourceError, match="before timeout"):
         ctrl.run(SEQ)
+    assert channels == [0, 0]
 
 
 def test_cancel():
@@ -117,10 +147,16 @@ class FlakySource(SimulatedFrameSource):
 
 
 def test_reconnect_restarts_phase_and_marks_drop():
-    dark, sample = MeasurementController(FlakySource(), AcquisitionOptions(n_average=30)).run(SEQ)
+    channels = []
+    dark, sample = MeasurementController(
+        FlakySource(),
+        AcquisitionOptions(n_average=30),
+        on_light_channel=channels.append,
+    ).run(SEQ)
     # The third read happens in the dark phase: it restarts and reports the loss.
     assert dark.n_dropped_frames == 1 and sample.n_dropped_frames == 0
     assert dark.n_averaged == sample.n_averaged == 30
+    assert channels == [0, 0, 1, 0]
 
 
 def test_against_fake_server_with_dropped_frames():
