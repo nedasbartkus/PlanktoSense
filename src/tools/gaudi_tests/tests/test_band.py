@@ -134,3 +134,23 @@ def test_parse_rows():
     assert parse_rows("10:20") == (10, 20)
     with pytest.raises(ValueError):
         parse_rows("20:10")
+
+
+def test_extent_skips_second_order_and_regions_lists_it():
+    from gaudi_tests.analysis.band import regions
+
+    p = np.zeros(300)
+    p[50:150] = 100.0  # first order
+    p[120:125] = 30.0  # dip inside: still one region
+    p[230:250] = 40.0  # second-order blob
+    assert regions(p, 0.1) == [(50, 150), (230, 250)]
+    assert extent(p, 0.1) == (50, 150)
+
+
+def test_orientation_ignores_blue_blob_outside_main_spectrum():
+    img = spectrum_image(w=400, blue_left=True)
+    img[40:52, 330:360, 0] = 120  # second-order blue image far to the right
+    with_blob = orientation(img, (40, 52))
+    restricted = orientation(img, (40, 52), cols=(0, 320))
+    assert restricted.separation > with_blob.separation
+    assert restricted.blue_end == "left"

@@ -247,10 +247,14 @@ class Scene:
         noise=1.0,
         gamma=1.0,
         seed=0,
+        gamma_from_control=False,
+        yuyv=False,
     ):
         self.rig, self.h, self.w, self.rows = rig, h, w, rows
         self.level, self.noise, self.gamma = level, noise, gamma
         self.covered = False
+        self.gamma_from_control = gamma_from_control  # gamma = control value / 100
+        self.yuyv = yuyv  # deliver raw YUYV (for Y channel tests)
         self.rng = np.random.default_rng(seed)
         x = np.arange(w) / w
         centres = (0.25, 0.5, 0.75) if blue_left else (0.75, 0.5, 0.25)
@@ -266,12 +270,26 @@ class Scene:
         img = np.full((self.h, self.w, 3), offset)
         if not self.covered:
             sig = self.level * exposure / 100.0 * self.row_w[:, None, None] * self.cols[None]
-            img = img + 255.0 * (sig / 255.0) ** (1 / self.gamma)
+            gamma = v.get("gamma", 100) / 100.0 if self.gamma_from_control else self.gamma
+            img = img + 255.0 * (sig / 255.0) ** (1 / gamma)
         return img
 
     def __call__(self, _i) -> np.ndarray:
         img = self.clean() + self.rng.normal(0, self.noise, (self.h, self.w, 3))
-        return np.clip(np.rint(img), 0, 255).astype(np.uint8)
+        bgr = np.clip(np.rint(img), 0, 255).astype(np.uint8)
+        return to_yuyv(bgr) if self.yuyv else bgr
+
+
+def to_yuyv(bgr: np.ndarray) -> np.ndarray:
+    """BGR -> packed YUYV (H, W, 2): Y per pixel, U/V shared by pixel pairs."""
+    import cv2
+
+    yuv = cv2.cvtColor(bgr, cv2.COLOR_BGR2YUV).astype(np.float64)
+    out = np.empty(bgr.shape[:2] + (2,), np.uint8)
+    out[..., 0] = yuv[..., 0]
+    out[:, 0::2, 1] = np.rint((yuv[:, 0::2, 1] + yuv[:, 1::2, 1]) / 2)
+    out[:, 1::2, 1] = np.rint((yuv[:, 0::2, 2] + yuv[:, 1::2, 2]) / 2)
+    return out
 
 
 def save_settings(run, rig, fourcc="MJPG", w=320, h=120, fps=30.0, **overrides):

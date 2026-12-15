@@ -18,6 +18,7 @@ from ..analysis.band import (
     detect_band,
     extent,
     orientation,
+    regions,
     row_profile,
 )
 from ..analysis.saturation import saturated_fraction
@@ -122,7 +123,8 @@ def run(args: argparse.Namespace, run: Run) -> Status:
     cols = col_profile(mean, band)
     per_col = mean[band[0] : band[1]].mean(axis=0)  # (W, 3)
     span = extent(cols)
-    orient = orientation(mean, band)
+    others = [r for r in regions(cols) if r != span]
+    orient = orientation(mean, band, cols=span)
     sat = saturated_fraction(frames.bgr, band)
     status, warnings = assess(band, h, w, span, orient.blue_end, sat)
 
@@ -179,6 +181,15 @@ def run(args: argparse.Namespace, run: Run) -> Status:
         f"- Horizontal extent: columns {span[0]}:{span[1]} ({span[1] - span[0]} px above 10 % "
         "of the peak).",
         f"- Saturated pixels in the band (any channel = 255): {sat * 100:.3f} %.",
+        *(
+            [
+                f"- Other bright regions (not part of the main spectrum; a second diffraction "
+                f"order shows up like this): columns "
+                f"{', '.join(f'{a}:{b}' for a, b in others)}."
+            ]
+            if others
+            else []
+        ),
         "",
         *[f"**WARN**: {x}" for x in warnings],
         "",
@@ -205,6 +216,7 @@ def run(args: argparse.Namespace, run: Run) -> Status:
             "orientation": orient.to_dict(),
             "extent": span,
             "saturated_fraction": sat,
+            "other_regions": others,
             "warnings": warnings,
             "frame_size": [w, h],
         },

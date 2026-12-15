@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import matplotlib
+import matplotlib.ticker
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -72,14 +73,47 @@ def series_style(label: str, index: int) -> dict[str, Any]:
     return {"color": SERIES[index % len(SERIES)]}
 
 
+def _log_y(ax: Any) -> None:
+    """Log y axis, unless nothing positive is plotted (e.g. every point saturated)."""
+    ys = [np.asarray(line.get_ydata(), float) for line in ax.get_lines()]
+    if any(np.any(np.isfinite(y) & (y > 0)) for y in ys):
+        ax.set_yscale("log")
+
+
 def end_labels(ax: Any, x: Sequence[float], series: Mapping[str, Sequence[float]]) -> None:
-    """Name each line at its last finite point (text in ink, not the series colour)."""
+    """Name each line at its last finite point (text in ink, not the series colour), nudged
+    apart vertically so that labels of lines ending close together do not overlap."""
+    ax.autoscale_view()
+    to_axes = ax.transAxes.inverted()
+    ends = []
     for label, y in series.items():
         ys = np.asarray(y, float)
         finite = np.flatnonzero(np.isfinite(ys))
         if finite.size:
             i = finite[-1]
-            ax.annotate(f" {label}", (x[i], ys[i]), color=INK2, fontsize=8, va="center")
+            _, fy = to_axes.transform(ax.transData.transform((x[i], ys[i])))
+            ends.append([fy, label, x[i]])
+    ends.sort()
+    for k in range(1, len(ends)):  # at least 5 % of the axes height between labels
+        ends[k][0] = max(ends[k][0], ends[k - 1][0] + 0.05)
+    for fy, label, xi in ends:
+        ax.annotate(
+            f" {label}",
+            (xi, fy),
+            xycoords=("data", "axes fraction"),
+            color=INK2,
+            fontsize=8,
+            va="center",
+        )
+
+
+def _log_x(ax: Any, x: Sequence[float]) -> None:
+    """Log2 x axis labelled with the actual x values (e.g. exposures), not 2^n."""
+    ax.set_xscale("log", base=2)
+    xs = sorted({float(v) for v in x if np.isfinite(v) and v > 0})
+    if 0 < len(xs) <= 12:
+        ax.set_xticks(xs, [f"{v:g}" for v in xs])
+        ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
 
 
 def lines(
@@ -104,9 +138,9 @@ def lines(
             style |= {"marker": "o", "markersize": MARKER}
         ax.plot(x, y, label=label, **style)
     if logx:
-        ax.set_xscale("log", base=2)
+        _log_x(ax, x)
     if logy:
-        ax.set_yscale("log")
+        _log_y(ax)
     for label, value in (hlines or {}).items():
         ax.axhline(value, color=INK2, linewidth=0.8, linestyle="--")
         ax.annotate(
@@ -118,11 +152,11 @@ def lines(
             color=INK2,
             fontsize=8,
         )
-    for label, value in (vlines or {}).items():
+    for k, (label, value) in enumerate((vlines or {}).items()):
         ax.axvline(value, color=INK2, linewidth=0.8, linestyle="--")
-        ax.annotate(
+        ax.annotate(  # staggered so that neighbouring labels do not collide
             f" {label}",
-            (value, 1),
+            (value, 1 - 0.06 * k),
             xycoords=("data", "axes fraction"),
             va="top",
             color=INK2,
@@ -137,27 +171,48 @@ def lines(
 def small_multiples(
     path: Path,
     x: Sequence[float],
-    series: Mapping[str, Sequence[float]],
+    panels: Mapping[str, Sequence[float] | Mapping[str, Sequence[float]]],
     title: str,
     xlabel: str,
     ylabel: str,
     cols: int = 2,
     sharey: bool = False,
+    logx: bool = False,
+    logy: bool = False,
+    markers: bool = False,
+    span: tuple[float, float] | None = None,
 ) -> Path:
-    n = len(series)
+    """One panel per entry; a panel is one series or a mapping of up to 3 series (e.g. the
+    B, G, R channels, told apart by colour, line style and an end label). ``span`` shades an
+    x range in every panel."""
+    n = len(panels)
+    cols = min(cols, n)
     rows = (n + cols - 1) // cols
     fig, axes = plt.subplots(
         rows,
         cols,
-        figsize=(8, 2.2 * rows),
+        figsize=(8, 2.4 * rows + 0.5),
         layout="constrained",
         sharex=True,
         sharey=sharey,
         squeeze=False,
     )
     fig.suptitle(title, x=0.01, ha="left", color=INK, fontsize=11)
-    for ax, (label, y) in zip(axes.flat, series.items(), strict=False):
-        ax.plot(x, y, color=BLUE)
+    for ax, (label, content) in zip(axes.flat, panels.items(), strict=False):
+        series = content if isinstance(content, Mapping) else {"": content}
+        for i, (name, y) in enumerate(series.items()):
+            style = series_style(name, i) if name else {"color": BLUE}
+            if markers:
+                style |= {"marker": "o", "markersize": MARKER}
+            ax.plot(x, y, label=name or None, **style)
+        if span is not None:
+            ax.axvspan(*span, color=GRID, alpha=0.6, linewidth=0)
+        if logx:
+            _log_x(ax, x)
+        if logy:
+            _log_y(ax)
+        if len(series) > 1:
+            end_labels(ax, x, series)  # after the scales: positions are in axes fractions
         ax.set_title(label, loc="left", fontsize=9)
     for ax in axes.flat[n:]:
         ax.set_visible(False)

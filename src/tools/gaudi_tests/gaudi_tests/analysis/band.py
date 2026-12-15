@@ -69,15 +69,36 @@ def detect_band(
     return start, end
 
 
-def extent(profile: FloatArray, threshold: float = 0.1) -> tuple[int, int]:
-    """Outermost columns above ``threshold`` of the way from background to maximum
-    (``end`` exclusive)."""
+def regions(
+    profile: FloatArray, threshold: float = 0.1, max_gap: int = 10
+) -> list[tuple[int, int]]:
+    """Column runs above ``threshold`` of the way from background to maximum (``end``
+    exclusive); runs separated by at most ``max_gap`` columns are merged."""
     p = as_float(profile)
     base = _baseline(p)
     idx = np.flatnonzero(p >= base + threshold * (float(p.max()) - base))
     if idx.size == 0:
+        return []
+    runs: list[list[int]] = [[int(idx[0]), int(idx[0]) + 1]]
+    for i in idx[1:]:
+        if i - runs[-1][1] <= max_gap:
+            runs[-1][1] = int(i) + 1
+        else:
+            runs.append([int(i), int(i) + 1])
+    return [(a, b) for a, b in runs]
+
+
+def extent(profile: FloatArray, threshold: float = 0.1, max_gap: int = 10) -> tuple[int, int]:
+    """The main spectrum: the region (see :func:`regions`) that contains the maximum.
+
+    Separate weaker regions (e.g. the second diffraction order of the blue LED peak) are left
+    out; list them with :func:`regions`.
+    """
+    runs = regions(profile, threshold, max_gap)
+    if not runs:
         return 0, 0
-    return int(idx[0]), int(idx[-1]) + 1
+    peak = int(np.argmax(as_float(profile)))
+    return next((r for r in runs if r[0] <= peak < r[1]), runs[0])
 
 
 def centered_rows(band: tuple[int, int], n: int, height: int) -> tuple[int, int]:
@@ -107,21 +128,34 @@ class Orientation:
         }
 
 
-def channel_centroid(img: NDArray[np.generic], channel: str, rows: tuple[int, int]) -> float:
-    """Intensity-weighted mean column of one channel (background-subtracted, clipped at 0)."""
+def channel_centroid(
+    img: NDArray[np.generic],
+    channel: str,
+    rows: tuple[int, int],
+    cols: tuple[int, int] | None = None,
+) -> float:
+    """Intensity-weighted mean column of one channel (background-subtracted, clipped at 0),
+    within ``cols`` if given (frame column coordinates)."""
     prof = as_float(img)[rows[0] : rows[1], :, CHANNEL_INDEX[channel]].mean(axis=0)
     w = np.clip(prof - _baseline(prof), 0, None)
+    if cols is not None:
+        w[: cols[0]] = 0
+        w[cols[1] :] = 0
     if w.sum() <= 0:
         return float("nan")
     return float((w * np.arange(len(w))).sum() / w.sum())
 
 
 def orientation(
-    img: NDArray[np.generic], rows: tuple[int, int], min_separation: float = 5.0
+    img: NDArray[np.generic],
+    rows: tuple[int, int],
+    min_separation: float = 5.0,
+    cols: tuple[int, int] | None = None,
 ) -> Orientation:
-    """Which end of the band is blue: compare the B and R channel centroids."""
-    cb = channel_centroid(img, "B", rows)
-    cr = channel_centroid(img, "R", rows)
+    """Which end of the band is blue: compare the B and R channel centroids (within ``cols``,
+    the main spectrum, so a second-order image does not pull the B centroid)."""
+    cb = channel_centroid(img, "B", rows, cols)
+    cr = channel_centroid(img, "R", rows, cols)
     sep = cr - cb
     if not np.isfinite(sep) or abs(sep) < min_separation:
         end = "unknown"

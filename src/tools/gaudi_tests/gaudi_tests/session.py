@@ -219,13 +219,16 @@ def find_exposure(
 
     This is a manual search done by the tool, not camera auto exposure: every step is set,
     read back and logged. Halves the exposure while any pixel (any channel) in ``rows`` is
-    255; doubles it (up to ``max_exposure``) while the brightest channel stays below
-    ``target`` x 255.
+    255, doubles it (up to ``max_exposure``) while the brightest channel stays below
+    ``target`` x 255, and bisects once it has seen both (so it cannot oscillate).
     """
     lo, hi = exposure_limits(cam)
+    cap = min(hi, max_exposure)
     exposure = min(max(int(start), lo), hi)
+    dim: int | None = None  # longest exposure known to be unsaturated but too dim
+    bright: int | None = None  # shortest exposure known to saturate
     log: list[str] = []
-    for _ in range(10):
+    for _ in range(12):
         set_exposure(cam, run, exposure)
         grabbed = cam.grab(frames)
         sat = saturated_fraction(grabbed.bgr, rows)
@@ -233,11 +236,38 @@ def find_exposure(
         log.append(
             f"exposure {exposure} ({exposure / 10:g} ms): max {peak}, saturated {sat * 100:.3f} %"
         )
-        if sat > 0 and exposure > lo:
-            exposure = max(lo, exposure // 2)
-            continue
-        if peak < target * 255 and exposure < min(hi, max_exposure):
-            exposure = min(hi, max_exposure, exposure * 2)
-            continue
-        return grabbed, exposure, log
+        if sat > 0:
+            bright = exposure
+            nxt = int((dim * bright) ** 0.5) if dim else max(lo, exposure // 2)
+        elif peak < target * 255 and exposure < cap:
+            dim = exposure
+            nxt = int((dim * bright) ** 0.5) if bright else min(cap, exposure * 2)
+        else:
+            return grabbed, exposure, log
+        if nxt == exposure or (sat > 0 and exposure == lo):
+            break
+        exposure = nxt
     return grabbed, exposure, log
+
+
+#: Instruction for every test that needs a steady (not hand-held) light.
+STEADY_LIGHT = (
+    "Set up a STEADY light that you do not touch during the test: prop the phone up and "
+    "point the torch at a white sheet of paper a few cm from the fiber (or show a white "
+    "screen on the phone right at the fiber). The torch straight into the fiber saturates "
+    "even at the shortest exposure"
+)
+
+
+def spectrum_cols(run: Run) -> tuple[int, int] | None:
+    """Columns of the main (first-order) spectrum from ``locate``, if known."""
+    rec = run.lookup("spectrum_extent")
+    return parse_rows(rec[0]) if rec is not None else None
+
+
+def rows_window(band: tuple[int, int], counts: list[int], height: int) -> tuple[int, int]:
+    """Smallest row range that contains every centred row set of ``counts``."""
+    from .analysis.band import centered_rows
+
+    spans = [centered_rows(band, n, height) for n in counts]
+    return min(a for a, _ in spans), max(b for _, b in spans)

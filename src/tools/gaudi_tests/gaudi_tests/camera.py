@@ -735,16 +735,24 @@ class Camera:
             raise CameraError(f"unexpected frame shape {bgr.shape}")
         return bgr, None
 
-    def grab(self, n: int, timeout: float = 5.0) -> Frames:
-        """``n`` consecutive frames as uint8 BGR (+ Y for YUYV)."""
+    def grab(self, n: int, timeout: float = 5.0, rows: tuple[int, int] | None = None) -> Frames:
+        """``n`` consecutive frames as uint8 BGR (+ Y for YUYV).
+
+        ``rows=(start, end)`` keeps only those rows of each frame (row index ``start``
+        becomes 0), so long recordings of the spectrum band fit in memory.
+        """
+        self._require_open()
         if n < 1:
             raise ValueError("n must be >= 1")
-        bgr = np.empty((n, self.height, self.width, 3), np.uint8)
-        y = np.empty((n, self.height, self.width), np.uint8) if self._raw_yuyv else None
+        a, b = rows if rows is not None else (0, self.height)
+        if not 0 <= a < b <= self.height:
+            raise ValueError(f"rows {a}:{b} outside the {self.height}-row frame")
+        bgr = np.empty((n, b - a, self.width, 3), np.uint8)
+        y = np.empty((n, b - a, self.width), np.uint8) if self._raw_yuyv else None
         t = np.empty(n, np.float64)
         for i in range(n):
-            b, yy, t[i] = self.read_one(timeout)
-            bgr[i] = b
+            frame, yy, t[i] = self.read_one(timeout)
+            bgr[i] = frame[a:b]
             if y is not None and yy is not None:
-                y[i] = yy
+                y[i] = yy[a:b]
         return Frames(bgr, t, y)

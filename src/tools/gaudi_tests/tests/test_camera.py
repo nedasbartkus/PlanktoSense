@@ -186,3 +186,13 @@ def test_settings_from_camera(camera_node, fake_v4l2):
     assert s.device == str(camera_node)
     assert s.controls["gamma"] == 400
     assert "region_of_interest_rectangle" not in s.controls
+
+
+def test_grab_rows_crops_each_frame(camera_node, fake_v4l2):
+    fake_v4l2.fmt = ("YUYV", 1280, 800)
+    cam, _ = make_camera(camera_node, fake_v4l2)
+    cam.open("YUYV", 1280, 800, 10)
+    f = cam.grab(2, rows=(349, 375))
+    assert f.bgr.shape == (2, 26, 1280, 3) and f.y.shape == (2, 26, 1280)
+    with pytest.raises(ValueError, match="outside"):
+        cam.grab(1, rows=(790, 810))
