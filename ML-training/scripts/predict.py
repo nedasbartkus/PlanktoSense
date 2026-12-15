@@ -1,6 +1,8 @@
 from ultralytics import YOLO
 import torch, torchvision
 
+
+# ROCm fix
 _orig_nms = torchvision.ops.nms
 def _cpu_nms(boxes, scores, iou_threshold):
     keep = _orig_nms(boxes.float().cpu(), scores.float().cpu(), iou_threshold)
@@ -9,8 +11,10 @@ def _cpu_nms(boxes, scores, iou_threshold):
 torchvision.ops.nms = _cpu_nms
 torchvision.ops.boxes.nms = _cpu_nms
 
+# load model
 model = YOLO("runs/segment/runs/practice-v2-2/weights/best.pt")
 
+# make prediction
 model.predict(
     source="ML-training/data/plankto-french-split/images/train",
     imgsz=1280,
