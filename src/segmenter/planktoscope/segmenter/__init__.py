@@ -53,6 +53,9 @@ import planktoscope.segmenter.ecotaxa
 import planktoscope.segmenter.encoder
 import planktoscope.segmenter.operations
 
+# ML segmentation package
+from ML_segmenter import predict
+
 logger.info("planktoscope.segmenter is loaded")
 
 
@@ -775,7 +778,7 @@ class SegmenterProcess(multiprocessing.Process):
         # we're done free some mem
         self.__flat = None
 
-    def segment_all(self, paths: list, force=False, ecotaxa_export=True):
+    def segment_all(self, paths: list, force=False, ecotaxa_export=True, segmentationType='classic'):
         """Starts the segmentation in all the folders given recursively
 
         Args:
@@ -788,9 +791,9 @@ class SegmenterProcess(multiprocessing.Process):
             for x in os.walk(path):
                 if x[0] not in img_paths:
                     img_paths.append(x[0])
-        self.segment_list(img_paths, force, ecotaxa_export)
+        self.segment_list(img_paths, force, ecotaxa_export, segmentationType)
 
-    def segment_list(self, path_list: list, force=False, ecotaxa_export=True):
+    def segment_list(self, path_list: list, force=False, ecotaxa_export=True, segmentationType='classic'):
         """Starts the segmentation in the folders given
 
         Args:
@@ -830,7 +833,7 @@ class SegmenterProcess(multiprocessing.Process):
                 else:
                     # forcing, let's gooooo
                     try:
-                        self.segment_path(path, ecotaxa_export)
+                        self.segment_path(path, ecotaxa_export, segmentationType)
                     except Exception as e:
                         logger.error(f"There was an error while segmenting {path}")
                         exception = e
@@ -850,7 +853,7 @@ class SegmenterProcess(multiprocessing.Process):
         # Reset process_id
         self.__process_id = ""
 
-    def segment_path(self, path, ecotaxa_export):
+    def segment_path(self, path, ecotaxa_export, segmentationType='classic'):
         """Starts the segmentation in the given path
 
         Args:
@@ -881,34 +884,39 @@ class SegmenterProcess(multiprocessing.Process):
         self.__global_metadata["process_id"] = f"{project}_{sample}_{self.__process_id}"
 
         # TODO Make this dynamic: if we change operations order and/or parameters, we need to make this evolve.
-        self.__global_metadata["process_1st_operation"] = {
-            "type": "remove_background",
-            "parameters": {"type": "flat"},
-        }
-        self.__global_metadata["process_2nd_operation"] = {
-            "type": "simple_threshold",
-            "parameters": {"algorithm": "THRESH_TRIANGLE"},
-        }
-        self.__global_metadata["process_3rd_operation"] = {
-            "type": "remove_previous_mask" if self.__remove_previous_mask else "no_op",
-            "parameters": {},
-        }
-        self.__global_metadata["process_4th_operation"] = {
-            "type": "erode",
-            "parameters": {"kernel_size": 2, "kernel_shape": "rectangle"},
-        }
-        self.__global_metadata["process_5th_operation"] = {
-            "type": "dilate",
-            "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
-        }
-        self.__global_metadata["process_6th_operation"] = {
-            "type": "close",
-            "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
-        }
-        self.__global_metadata["process_7th_operation"] = {
-            "type": "erode",
-            "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
-        }
+        # switch case here -nedasbartkus
+        match segmentationType:
+            case 'ML-segmentation':
+                predict.predict(path)
+            case 'classic':
+                self.__global_metadata["process_1st_operation"] = {
+                    "type": "remove_background",
+                    "parameters": {"type": "flat"},
+                }
+                self.__global_metadata["process_2nd_operation"] = {
+                    "type": "simple_threshold",
+                    "parameters": {"algorithm": "THRESH_TRIANGLE"},
+                }
+                self.__global_metadata["process_3rd_operation"] = {
+                    "type": "remove_previous_mask" if self.__remove_previous_mask else "no_op",
+                    "parameters": {},
+                }
+                self.__global_metadata["process_4th_operation"] = {
+                    "type": "erode",
+                    "parameters": {"kernel_size": 2, "kernel_shape": "rectangle"},
+                }
+                self.__global_metadata["process_5th_operation"] = {
+                    "type": "dilate",
+                    "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
+                }
+                self.__global_metadata["process_6th_operation"] = {
+                    "type": "close",
+                    "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
+                }
+                self.__global_metadata["process_7th_operation"] = {
+                    "type": "erode",
+                    "parameters": {"kernel_size": 8, "kernel_shape": "ellipse"},
+                }
 
         # Define the name of the .zip file that will contain the images and the .tsv table for EcoTaxa.
         # acq_id is built downstream of sample_id (the imager directory layout
@@ -979,10 +987,11 @@ class SegmenterProcess(multiprocessing.Process):
             logger.debug(last_message)
             self.segmenter_client.read_message()
 
-        if "ML-segmenter" in last_message:
 
+        if last_message["action"] == "ML-segment":
+            # run segmentation pipeline
 
-        if "action" in last_message:
+        elif "action" in last_message:
             # If the command is "segment"
             if last_message["action"] == "segment":
                 # {"action":"segment"}
