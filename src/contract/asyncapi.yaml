@@ -232,43 +232,6 @@ channels:
     x-subscribers:
     - frontend (TODO)
     - compose healthcheck
-  actuator_sample_pump:
-    address: actuator/sample_pump
-    summary: Environmental/sample-pump commands.
-    tags:
-    - name: planktosense
-    messages:
-      actuator_sample_pump:
-        $ref: '#/components/messages/actuator_sample_pump'
-    x-publishers:
-    - new clients
-    x-subscribers:
-    - sample_pump
-  status_sample_pump:
-    address: status/sample_pump
-    summary: Environmental/sample-pump state.
-    tags:
-    - name: planktosense
-    messages:
-      status_sample_pump:
-        $ref: '#/components/messages/status_sample_pump'
-    x-publishers:
-    - sample_pump
-    x-subscribers:
-    - clients
-  health_sample_pump:
-    address: health/sample_pump
-    summary: Sample-pump liveness. Retained; broker publishes 'offline' as Last Will.
-    tags:
-    - name: planktosense
-    messages:
-      health:
-        $ref: '#/components/messages/health'
-    x-publishers:
-    - sample_pump
-    - mosquitto (Last Will)
-    x-subscribers:
-    - compose healthcheck
   imager_image:
     address: imager/image
     summary: Imager commands (upstream). The imager subscribes to imager/#.
@@ -1197,41 +1160,6 @@ operations:
       mqtt:
         qos: 1
         retain: true
-  sample_pump_receive_actuator_sample_pump:
-    action: receive
-    channel:
-      $ref: '#/channels/actuator_sample_pump'
-    summary: sample_pump receives actuator/sample_pump
-    tags:
-    - name: planktosense
-    bindings:
-      mqtt:
-        qos: 1
-        retain: false
-    reply:
-      address:
-        location: $message.header#/responseTopic
-      channel:
-        $ref: '#/channels/reply'
-  sample_pump_send_status_sample_pump:
-    action: send
-    channel:
-      $ref: '#/channels/status_sample_pump'
-    summary: sample_pump sends status/sample_pump
-    tags:
-    - name: planktosense
-    bindings:
-      mqtt:
-        qos: 1
-        retain: true
-  sample_pump_send_health_sample_pump:
-    action: send
-    channel:
-      $ref: '#/channels/health_sample_pump'
-    summary: sample_pump sends health/sample_pump
-    tags:
-    - name: planktosense
-    bindings:
       mqtt:
         qos: 1
         retain: true
@@ -2127,32 +2055,6 @@ components:
           status: 'On'
           value: 0.4
           direction: FORWARD
-    actuator_sample_pump:
-      name: actuator_sample_pump
-      title: actuator/sample_pump command
-      contentType: application/json
-      payload:
-        $ref: ./schemas/actuator.sample_pump.json
-      examples:
-      - name: run-reverse
-        payload:
-          action: set-speed
-          speed: -0.5
-      - name: stop
-        payload:
-          action: stop
-    status_sample_pump:
-      name: status_sample_pump
-      title: status/sample_pump
-      contentType: application/json
-      payload:
-        $ref: ./schemas/status.sample_pump.json
-      examples:
-      - name: running
-        payload:
-          status: 'On'
-          speed: 0.5
-      - name: stopped
         payload:
           status: 'Off'
           speed: 0

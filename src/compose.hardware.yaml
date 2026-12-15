@@ -62,14 +62,6 @@ services:
     devices:
       - ${ROCK5_GPIOCHIP:?Set ROCK5_GPIOCHIP after checking gpioinfo}:${ROCK5_GPIOCHIP:?Set ROCK5_GPIOCHIP after checking gpioinfo}
 
-  sample_pump:
-    environment:
-      <<: *real
-      SAMPLE_PUMP_PWM_CHIP: ${SAMPLE_PUMP_PWM_CHIP:?Set the sample-pump PWM chip}
-      SAMPLE_PUMP_PWM_CHANNEL: ${SAMPLE_PUMP_PWM_CHANNEL:?Set the sample-pump PWM channel}
-    volumes:
-      - *pwm-sysfs
-
   imager:
     environment: *real
     # devices: # IMX477 on the RK3588 camera pipeline; verify with media-ctl/v4l2-ctl.

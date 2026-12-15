@@ -34,7 +34,6 @@ Full contract: [`contract/asyncapi.yaml`](./src/contract/asyncapi.yaml) and the 
 | focus | `actuator/focus` (upstream) | `status/focus`, `health/focus` |
 | light | `light` (upstream), `actuator/light` | `status/light`, `led-operating-time`, `health/light` |
 | bubbler | `actuator/bubbler` (upstream) | `status/bubbler`, `health/bubbler` |
-| sample_pump | `actuator/sample_pump` | `status/sample_pump`, `health/sample_pump` |
 | imager | `imager/image`, `imager/image/update_config` (upstream) | `status/imager`, `actuator/pump`, `health/imager` |
 | segmenter | `segmenter/segment` (upstream) | `status/segmenter`, `status/segmenter/object_id`, `status/segmenter/metric` |
 | oxygen, ph, salinity, pressure, optical, classifier | `sensor/<name>` | `status/<name>`, `data/<name>`, `health/<name>` |
@@ -87,7 +86,7 @@ Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `j
    - `LIGHT_PWM_FREQUENCY_HZ` is required because the schematic does not specify it. Bubbler PWM is configured at 25 kHz and the DFR0523 servo signal at 50 Hz.
 4. Run `just up`, which is `docker compose -f compose.yaml -f compose.hardware.yaml up -d --build`.
 
-The motor controllers use the existing independent MQTT services; the TMC2209 UART is shared using a lock file under `/data`. TMC2209 moves are open-loop and time-based. In particular, focus has no STEP/DIR feedback or home/limit switches in the schematic, so timed travel is not a substitute for homing or mechanical safety stops. Python shutdown sends stop commands, but cannot guarantee a stop after a power loss or forced kill; use appropriate hardware safeguards. The sample pump is a separate `sample_pump` service and accepts signed `speed` from -1 to 1 (zero sends the 1500 µs stop pulse).
+The motor controllers use the existing independent MQTT services; the TMC2209 UART is shared using a lock file under `/data`. TMC2209 moves are open-loop and time-based. In particular, focus has no STEP/DIR feedback or home/limit switches in the schematic, so timed travel is not a substitute for homing or mechanical safety stops. Python shutdown sends stop commands, but cannot guarantee a stop after a power loss or forced kill; use appropriate hardware safeguards.
 
 Verify that CAT4109 VDD and PWM logic thresholds are compatible: if VDD is 5 V, 3.3 V Rock GPIO may not meet the stated input high threshold without level shifting. Verify the DFR0523 has its separate 5–6 V supply rated for 2.5 A peaks. No camera strobe is implemented: use the existing stop-flow capture sequence and let flow settle before capture. The real GPIO/PWM HALs fail clearly at startup if their required board mappings are missing. The upstream Raspberry Pi camera implementation remains unsupported on the Rock 5B and is not included in the Rock hardware dependency group.
 

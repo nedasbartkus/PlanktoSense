@@ -72,6 +72,10 @@ class MockPump(PumpHAL):
 class RealPump(PumpHAL):
     """Open-loop, timed TMC2209 velocity control over the shared UART bus."""
 
+    IRUN = 18
+    IHOLD = 4
+    MRES = 4
+
     def __init__(self) -> None:
         self.driver = TMC2209.from_environment("PUMP")
         self.driver.probe()
@@ -79,7 +83,7 @@ class RealPump(PumpHAL):
 
     def configure(self, steps_per_ml: float, max_speed: float) -> None:
         super().configure(steps_per_ml, max_speed)
-        self.driver.configure_driver()
+        self.driver.configure_driver(irun=self.IRUN, ihold=self.IHOLD, mres=self.MRES)
 
     def move(self, direction: str, volume: float, flowrate: float) -> float:
         if direction not in ("FORWARD", "BACKWARD"):

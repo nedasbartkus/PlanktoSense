@@ -25,8 +25,8 @@ Changes from upstream:
 
 Calibration (`pump_steps_per_ml`, `pump_max_speed`) is read from `hardware.json`. The path is `PLANKTOSCOPE_HARDWARE_CONFIG`; compose uses `/data/config/hardware.json` and seeds it from `src/default-configs/v3.0.hardware.json`.
 
-`RealPump` requires `PUMP_TMC2209_ADDRESS` (`1` or `2`) and uses `/dev/ttyS2` at 115200 baud by default. It configures MRES=4, IRUN=5, and IHOLD=2 to match the manual TMC2209 test. `pump_steps_per_ml` is full steps per millilitre; the driver applies 16 microsteps per full step when converting flowrate to VACTUAL. Moves stop after the estimated duration `volume / flowrate`; this is open-loop and does not measure actual travel. Pump and focus UART transactions are serialized through `/data/.tmc2209-uart.lock`.
+`RealPump` requires `PUMP_TMC2209_ADDRESS` (`1` or `2`) and uses `/dev/ttyS2` at 115200 baud by default. It configures MRES=4, IRUN=18, and IHOLD=4 to match the pump manual test. `pump_steps_per_ml` is full steps per millilitre; the driver applies 16 microsteps per full step when converting flowrate to VACTUAL. Moves stop after the estimated duration `volume / flowrate`; this is open-loop and does not measure actual travel. Pump and focus UART transactions are serialized through `/data/.tmc2209-uart.lock`.
 
-Verify the module's current limit, enable state, and microstep setup for the attached motor before use. The DFR0523 is a distinct continuous-rotation servo pump and lives in [`sample_pump`](./sample_pump.md), not behind the volume-calibrated main-pump API. Recalibrate `pump_steps_per_ml` on the actual pump head before using real mode.
+Verify the module's current limit, enable state, and microstep setup for the attached motor before use. Recalibrate `pump_steps_per_ml` on the actual pump head before using real mode.
 
 Tests: `cd src/controller && uv run --no-default-groups --group dev pytest pump`

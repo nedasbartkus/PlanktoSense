@@ -91,8 +91,11 @@ def test_real_pump_uses_timed_signed_velocity(monkeypatch):
         def probe(self):
             pass
 
-        def configure_driver(self):
+        def configure_driver(self, irun=5, ihold=2, mres=4):
             self.driver_configured = True
+            self.irun = irun
+            self.ihold = ihold
+            self.mres = mres
 
         def set_velocity(self, velocity):
             self.velocities.append(velocity)
@@ -115,6 +118,7 @@ def test_real_pump_uses_timed_signed_velocity(monkeypatch):
     pump = RealPump()
     pump.configure(100, 20)
     assert driver.driver_configured
+    assert (driver.irun, driver.ihold, driver.mres) == (18, 4, 4)
     assert pump.move("BACKWARD", 1, 10) == 6
     assert driver.velocities[0] == -velocity_value(10 * 100 * 16 / 60, 12_000_000)
     assert not pump.at_goal()
