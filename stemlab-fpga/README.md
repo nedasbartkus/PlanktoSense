@@ -69,6 +69,59 @@ broker host to the Rock's MQTT address and make `publisher.device_id` match
 before acquisition settings are applied and fails the phase on a rejection or
 timeout.
 
+## Future measurement-session support
+
+The desired behavior is for the Rock to request one measurement session, then
+for the STEMlab to own the LED sequence and acquisition. The STEMlab would
+publish the resulting data to the Rock; when the Rock requests the session to
+stop, the STEMlab would finish publishing data captured up to that point,
+turn all LEDs off, and report that the session is complete.
+
+This is a high-level target only. MQTT topic names and message formats have not
+been designed. Work still needed:
+
+- Implement and verify the real STEMlab spectrometer/FPGA trigger and data
+  interface; the current source is simulated.
+- Design the session-control and data-transfer protocol, including data
+  association with a measurement and LED/channel and delivery completion.
+- Implement STEMlab sequence, stop/drain behavior and safe LED shutdown, plus
+  the Rock-side session receiver and data storage.
+- Test the complete workflow and failure cases with the actual hardware.
+
+Until then, LED selection uses individual MQTT channel commands; the STEMlab
+does not run an autonomous measurement session or acquire real spectra.
+
+## Create the board-local configuration
+
+`config.example.yaml` is tracked, but `config.yaml` is local and is not included
+in Git pushes or deployments. On the STEMlab, create it from the example and
+edit it:
+
+```sh
+# Git checkout:
+cd /opt/PlanktoSense/stemlab-fpga/rp
+# For an scp deployment instead, use: cd /opt/stemlab-fpga/rp
+cp config.example.yaml config.yaml
+nano config.yaml
+```
+
+In `config.yaml`, set `broker.host` to the Rock's address on the STEMlab link
+(the reference setup uses `10.42.0.1`). Keep `publisher.device_id` and
+`publisher.topic_prefix` consistent with the Rock configuration (the examples
+use `demo` and `stemlab-fpga`). For an LED-only test, use
+`source.type: simulated`; this sends simulated frames, not spectra from the
+instrument.
+
+For LP5814 control, configure `led_control.enabled: true`,
+`led_control.i2c_device` to the verified bus for E1 pins 9/10, and
+`led_control.address: 0x2C`. Set `led_control.currents_ma` to a numeric current
+in mA for each logical channel 1–4, using the LED's recommended continuous
+operating current and hardware validation. Values must be positive and no
+greater than 51 mA. Do not guess currents or use an absolute-maximum or
+pulsed-current rating as the operating value. The example configuration leaves
+LED control disabled until these values are supplied. Keep `config.yaml` and
+credentials out of commits.
+
 ## Folder map
 
 - `docs/` — architecture, FPGA/electronics interface checklist and deployment.
