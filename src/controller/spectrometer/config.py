@@ -44,7 +44,13 @@ def _phase(name: str, role: str, channel: int = 0) -> dict[str, Any]:
 
 
 DEFAULT_SEQUENCES: dict[str, list[dict[str, Any]]] = {
-    "fluorescence": [_phase("dark", "dark"), _phase("sample", "sample", 1)],
+    "fluorescence": [
+        _phase("dark", "dark"),
+        _phase("sample", "sample", 1),
+        _phase("sample_620", "sample", 2),
+        _phase("sample_645", "sample", 3),
+        _phase("sample_660", "sample", 4),
+    ],
     "absorbance": [
         _phase("dark", "dark"),
         _phase("sample_620", "sample", 2),

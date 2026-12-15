@@ -148,6 +148,7 @@ class AcquisitionOptions:
 
 FramesHook = Callable[[FrameBatch, Phase], None]
 PhaseHook = Callable[[Phase, int, int], None]
+LightChannelHook = Callable[[int], None]
 
 
 @dataclass
@@ -158,6 +159,8 @@ class MeasurementController:
     on_frames: FramesHook | None = None
     #: Called when a phase starts: (phase, index, total).
     on_phase: PhaseHook | None = None
+    #: Switch the external STEMlab LED before applying the matching acquisition settings.
+    on_light_channel: LightChannelHook | None = None
 
     def run(
         self,
@@ -177,9 +180,13 @@ class MeasurementController:
         finally:
             if stop_after:
                 try:
-                    self.source.stop_stream(self.options.settings_timeout_s)
-                except (SourceError, OSError):
-                    pass
+                    if self.on_light_channel is not None:
+                        self.on_light_channel(0)
+                finally:
+                    try:
+                        self.source.stop_stream(self.options.settings_timeout_s)
+                    except (SourceError, OSError):
+                        pass
         return results
 
     def _phase_timeout(self, phase: Phase, n: int) -> float:
@@ -199,6 +206,8 @@ class MeasurementController:
             max_frames=n,
         )
         reconnects = self.source.stats().reconnects
+        if self.on_light_channel is not None:
+            self.on_light_channel(phase.light_channel)
         sid = self.source.apply_settings(phase.settings, opts.settings_timeout_s)
         key = GroupKey(phase.name, sid, phase.integration_time_us, phase.light_channel)
         dropped = 0
@@ -218,6 +227,8 @@ class MeasurementController:
                 # the phase cleanly and remember that frames were lost.
                 reconnects = stats.reconnects
                 dropped += 1
+                if self.on_light_channel is not None:
+                    self.on_light_channel(phase.light_channel)
                 sid = self.source.apply_settings(phase.settings, opts.settings_timeout_s)
                 key = GroupKey(phase.name, sid, phase.integration_time_us, phase.light_channel)
                 averager = FrameAverager(

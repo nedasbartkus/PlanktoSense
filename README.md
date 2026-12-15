@@ -57,7 +57,7 @@ just sub 'data/#'         # = docker compose exec mosquitto mosquitto_sub -v -t 
 docker compose ps         # every service should be "healthy"
 ```
 
-- Every service starts with `HAL=mock`. Sensors start acquiring right away (`AUTOSTART=1`), so `data/#` fills immediately.
+- Every service starts with `HAL=mock`. Most sensors start acquiring right away (`AUTOSTART=1`); the spectrometer is on demand. Send `{"action":"measure"}` to `sensor/spectrometer` for one spectrum, or send `{"action":"start"}` to enable periodic measurements.
 - Data goes to `src/data`; set `PLANKTOSENSE_DATA` to change that. The containers run as root, so the files in `src/data` are owned by root.
 - The broker is on `localhost:1883` (MQTT) and `localhost:9001` (WebSockets).
 
@@ -108,7 +108,7 @@ The camera preview at `/preview` and `/preview/node-red` (also embedded in the u
 
 The `metrics` container bridges MQTT to Prometheus. Every numeric scalar in a `data/<name>` envelope becomes a `planktosense_value` gauge labelled `service`, `metric` and `unit`. String fields (currently the classifier's `label`) become extra labels. Retained health and status drive `planktosense_service_up` and `planktosense_service_error`. Spectrometer previews are reduced to `planktosense_spectrum_peak_wavelength`, `planktosense_spectrum_peak_counts` and `planktosense_spectrum_total_counts` plus generic array summaries; raw images, raw spectra and classifier's string label are intentionally not metrics.
 
-The bridge only subscribes to MQTT topics, so the same setup uses mock data on a laptop and real sensors on the Rock 5B. On the Rock, `AUTOSTART=0`, so start acquisition before expecting data, and note that stub real HALs publish `status/<name>: {"status": "error"}` until their drivers exist. Measurement samples expire after `METRICS_TTL` seconds (default 300) so stopped sensors do not leave a frozen value. Prometheus keeps history for `PROMETHEUS_RETENTION` (30d). Ports and credentials are overridable through `src/.env`.
+The bridge only subscribes to MQTT topics, so the same setup uses mock data on a laptop and real sensors on the Rock 5B. On the Rock, `AUTOSTART=0`; request a spectrometer measurement with `{"action":"measure"}` on `sensor/spectrometer`, or send `{"action":"start"}` to enable periodic measurements. Stub real HALs publish `status/<name>: {"status": "error"}` until their drivers exist. Measurement samples expire after `METRICS_TTL` seconds (default 300) so stopped sensors do not leave a frozen value. Prometheus keeps history for `PROMETHEUS_RETENTION` (30d). Ports and credentials are overridable through `src/.env`.
 
 ## Adding a new sensor service
 

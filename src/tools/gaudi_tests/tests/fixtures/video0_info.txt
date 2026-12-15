@@ -1,0 +1,33 @@
+Driver Info:
+	Driver name      : uvcvideo
+	Card type        : HD Camera: HD Camera
+	Bus info         : usb-0000:08:00.3-2
+	Driver version   : 7.3.8
+	Capabilities     : 0x84a00001
+		Video Capture
+		Metadata Capture
+		Streaming
+		Extended Pix Format
+		Device Capabilities
+	Device Caps      : 0x04200001
+		Video Capture
+		Streaming
+		Extended Pix Format
+Media Driver Info:
+	Driver name      : uvcvideo
+	Model            : HD Camera: HD Camera
+	Serial           : 200910120001
+	Bus info         : usb-0000:08:00.3-2
+	Media version    : 7.3.8
+	Hardware revision: 0x00005805 (22533)
+	Driver version   : 7.3.8
+Interface Info:
+	ID               : 0x03000002
+	Type             : V4L Video
+Entity Info:
+	ID               : 0x00000001 (1)
+	Name             : HD Camera: HD Camera
+	Function         : V4L2 I/O
+	Flags            : default
+	Pad 0x01000007   : 0: Sink
+	  Link 0x02000010: from remote pad 0x100000a of entity 'Extension 4' (Video Pixel Formatter): Data, Enabled, Immutable
