@@ -51,16 +51,12 @@ services:
   bubbler:
     environment:
       <<: *real
-      BUBBLER_PWM_CHIP: ${BUBBLER_PWM_CHIP:?Set the bubbler PWM chip}
-      BUBBLER_PWM_CHANNEL: ${BUBBLER_PWM_CHANNEL:?Set the bubbler PWM channel}
-      BUBBLER_IN1_GPIOCHIP: ${ROCK5_GPIOCHIP:?Set ROCK5_GPIOCHIP after checking gpioinfo}
-      BUBBLER_IN1_GPIO_LINE: ${BUBBLER_IN1_GPIO_LINE:?Set the bubbler IN1 GPIO line}
-      BUBBLER_IN2_GPIOCHIP: ${ROCK5_GPIOCHIP:?Set ROCK5_GPIOCHIP after checking gpioinfo}
-      BUBBLER_IN2_GPIO_LINE: ${BUBBLER_IN2_GPIO_LINE:?Set the bubbler IN2 GPIO line}
-    volumes:
-      - *pwm-sysfs
+      BUBBLER_IN1_GPIOCHIP: ${ROCK5_GPIOCHIP:-/dev/gpiochip3}
+      BUBBLER_IN1_GPIO_LINE: ${BUBBLER_IN1_GPIO_LINE:-15}
+      BUBBLER_IN2_GPIOCHIP: ${ROCK5_GPIOCHIP:-/dev/gpiochip3}
+      BUBBLER_IN2_GPIO_LINE: ${BUBBLER_IN2_GPIO_LINE:-16}
     devices:
-      - ${ROCK5_GPIOCHIP:?Set ROCK5_GPIOCHIP after checking gpioinfo}:${ROCK5_GPIOCHIP:?Set ROCK5_GPIOCHIP after checking gpioinfo}
+      - ${ROCK5_GPIOCHIP:-/dev/gpiochip3}:${ROCK5_GPIOCHIP:-/dev/gpiochip3}
 
   imager:
     environment: *real

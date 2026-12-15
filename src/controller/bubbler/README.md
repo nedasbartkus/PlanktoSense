@@ -72,6 +72,6 @@ just dev
 
 The status will be automatically published to new subscribers.
 
-The Rock 5B HAL uses a 25 kHz PWM output and two GPIO direction inputs for the DRV8231A. Their
-kernel chip/line mappings must be configured from the target system; the schematic only gives
-header pin numbers.
+The Rock 5B HAL uses software PWM at 50 Hz on two GPIO direction inputs for the DRV8231A:
+IN1=line 15 and IN2=line 16 on `/dev/gpiochip3` by default. The chip and line mappings may be
+overridden with `ROCK5_GPIOCHIP`, `BUBBLER_IN1_GPIO_LINE`, and `BUBBLER_IN2_GPIO_LINE`.

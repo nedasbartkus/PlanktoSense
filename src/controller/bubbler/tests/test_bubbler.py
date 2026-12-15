@@ -33,17 +33,7 @@ async def test_invalid_direction_is_rejected():
     assert "error" in reply
 
 
-def test_real_hal_routes_pwm_and_direction(monkeypatch):
-    class FakePWM:
-        def __init__(self):
-            self.duties = []
-
-        def set_duty(self, duty):
-            self.duties.append(duty)
-
-        def close(self):
-            pass
-
+def test_real_hal_routes_gpio_direction(monkeypatch):
     class FakeGPIO:
         def __init__(self):
             self.values = []
@@ -54,15 +44,13 @@ def test_real_hal_routes_pwm_and_direction(monkeypatch):
         def close(self):
             pass
 
-    pwm, in1, in2 = FakePWM(), FakeGPIO(), FakeGPIO()
-    monkeypatch.setattr(bubbler_hal, "pwm_from_environment", lambda *args: pwm)
+    in1, in2 = FakeGPIO(), FakeGPIO()
     monkeypatch.setattr(
         bubbler_hal, "gpio_from_environment", lambda name: in1 if name.endswith("IN1") else in2
     )
     hal = bubbler_hal.RealBubbler()
 
     hal.set_value(0.25, "BACKWARD")
-    assert pwm.duties[-1] == 0.75
     assert in1.values[-1] is False
     assert in2.values[-1] is True
     hal.off()
