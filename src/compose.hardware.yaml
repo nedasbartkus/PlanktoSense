@@ -83,6 +83,15 @@ services:
     # devices:
     #   - /dev/dri/renderD129:/dev/dri/renderD129 # TODO(classifier): RK3588 NPU (rknpu)
 
+  # ML segmentation runs the .rknn model on the NPU (rknnlite). Needs the NPU device and the
+  # host's librknnrt.so. Check: ls -l /dev/rknpu* /dev/dri/renderD* /usr/lib/librknnrt.so
+  segmenter:
+    devices:
+      - /dev/dri/renderD129:/dev/dri/renderD129 # RK3588 NPU; use /dev/rknpu if that is what exists
+    volumes:
+      - ${PLANKTOSENSE_DATA:-./data}:/data
+      - /usr/lib/librknnrt.so:/usr/lib/librknnrt.so:ro
+
   recorder:
     environment:
       <<: *real
