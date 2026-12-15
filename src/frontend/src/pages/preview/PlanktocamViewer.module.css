@@ -51,6 +51,24 @@
   border-radius: 4px;
 }
 
+.workspaceGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(26rem, 1.1fr);
+  gap: 1rem;
+  align-items: start;
+  margin-top: 1rem;
+}
+
+.streamSettings {
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 900px) {
+  .workspaceGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
 details {
   margin-top: 1rem;
 }

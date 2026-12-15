@@ -273,7 +273,7 @@ export default function PlanktocamViewer() {
         </article>
       </section>
 
-      <div class="panel-grid">
+      <div class={styles.workspaceGrid}>
         <section class="panel">
           <div class="panel-heading">
             <h2>Camera stream</h2>
@@ -333,193 +333,232 @@ export default function PlanktocamViewer() {
             </button>
           </div>
           <p class="muted">{message()}</p>
+          <details class={styles.streamSettings}>
+            <summary>Stream settings and recording</summary>
+            <label for="planktocam-stream-url">Stream URL</label>
+            <input
+              id="planktocam-stream-url"
+              type="text"
+              value={streamUrl()}
+              onInput={(event) => setStreamUrl(event.currentTarget.value)}
+            />
+            <p class="muted">
+              The default URL is served by the backend. Reconnect reloads it with a
+              cache-buster.
+            </p>
+            <div class="status-row">
+              <span class="status-pill">
+                {recording().recording ? "Recording" : "Idle"}
+              </span>
+              <span class="muted">{recording().file || "No recording file"}</span>
+            </div>
+          </details>
         </section>
 
         <section class="panel">
           <div class="panel-heading">
-            <h2>Stream settings</h2>
+            <h2>TMC2209 actuator</h2>
+            <span class="muted">/dev/ttyS2 · commands run through the backend</span>
           </div>
-          <label for="planktocam-stream-url">Stream URL</label>
-          <input
-            id="planktocam-stream-url"
-            type="text"
-            value={streamUrl()}
-            onInput={(event) => setStreamUrl(event.currentTarget.value)}
-          />
-          <p class="muted">
-            The default URL is served by the backend. Reconnect reloads it with a
-            cache-buster.
-          </p>
-          <div class="status-row">
-            <span class="status-pill">
-              {recording().recording ? "Recording" : "Idle"}
-            </span>
-            <span class="muted">{recording().file || "No recording file"}</span>
-          </div>
-        </section>
-      </div>
-
-      <section class="panel">
-        <div class="panel-heading">
-          <h2>TMC2209 actuator</h2>
-          <span class="muted">/dev/ttyS2 · commands run through the backend</span>
-        </div>
-        <div class={styles.motorGrid}>
-          <div>
-            <label for="planktocam-addr">Driver</label>
-            <select
-              id="planktocam-addr"
-              value={motor().addr}
-              onChange={(event) => setMotor("addr", event.currentTarget.value)}
-            >
-              <option value="0x02">0x02 (U2)</option>
-              <option value="0x01">0x01 (U1)</option>
-            </select>
-          </div>
-          <div>
-            <label for="planktocam-mm">Distance (mm, optional)</label>
-            <input
-              id="planktocam-mm"
-              type="number"
-              step="0.1"
-              placeholder="e.g. 2.0"
-              value={motor().mm}
-              onInput={(event) => setMotor("mm", event.currentTarget.value)}
-            />
-          </div>
-          <div>
-            <label for="planktocam-speed">Speed (VACTUAL)</label>
-            <input
-              id="planktocam-speed"
-              type="number"
-              step="500"
-              value={motor().speed}
-              onInput={(event) => setMotor("speed", event.currentTarget.value)}
-            />
-          </div>
-          <div>
-            <label for="planktocam-duration">Fallback duration (s)</label>
-            <input
-              id="planktocam-duration"
-              type="number"
-              step="0.1"
-              min="0.05"
-              value={motor().duration}
-              onInput={(event) =>
-                setMotor("duration", event.currentTarget.value)
-              }
-            />
-          </div>
-          <div>
-            <label for="planktocam-irun">IRUN (0..31)</label>
-            <input
-              id="planktocam-irun"
-              type="number"
-              min="0"
-              max="31"
-              value={motor().irun}
-              onInput={(event) => setMotor("irun", event.currentTarget.value)}
-            />
-          </div>
-          <div>
-            <label for="planktocam-ihold">IHOLD (0..31)</label>
-            <input
-              id="planktocam-ihold"
-              type="number"
-              min="0"
-              max="31"
-              value={motor().ihold}
-              onInput={(event) => setMotor("ihold", event.currentTarget.value)}
-            />
-          </div>
-        </div>
-
-        <details>
-          <summary>Kinematics (15 mm actuator defaults)</summary>
           <div class={styles.motorGrid}>
             <div>
-              <label for="planktocam-lead">Lead (mm/rev)</label>
+              <label for="planktocam-addr">Driver</label>
+              <select
+                id="planktocam-addr"
+                value={motor().addr}
+                onChange={(event) =>
+                  setMotor((current) => ({
+                    ...current,
+                    addr: event.currentTarget.value,
+                  }))
+                }
+              >
+                <option value="0x02">0x02 (U2)</option>
+                <option value="0x01">0x01 (U1)</option>
+              </select>
+            </div>
+            <div>
+              <label for="planktocam-mm">Distance (mm, optional)</label>
               <input
-                id="planktocam-lead"
+                id="planktocam-mm"
                 type="number"
-                step="0.05"
-                value={motor().lead_mm}
+                step="0.1"
+                placeholder="e.g. 2.0"
+                value={motor().mm}
                 onInput={(event) =>
-                  setMotor("lead_mm", event.currentTarget.value)
+                  setMotor((current) => ({
+                    ...current,
+                    mm: event.currentTarget.value,
+                  }))
                 }
               />
             </div>
             <div>
-              <label for="planktocam-steps">Steps/rev</label>
+              <label for="planktocam-speed">Speed (VACTUAL)</label>
               <input
-                id="planktocam-steps"
+                id="planktocam-speed"
                 type="number"
-                step="1"
-                value={motor().steps_per_rev}
+                step="500"
+                value={motor().speed}
                 onInput={(event) =>
-                  setMotor("steps_per_rev", event.currentTarget.value)
+                  setMotor((current) => ({
+                    ...current,
+                    speed: event.currentTarget.value,
+                  }))
                 }
               />
             </div>
             <div>
-              <label for="planktocam-mres">MRES (0..8)</label>
+              <label for="planktocam-duration">Fallback duration (s)</label>
               <input
-                id="planktocam-mres"
+                id="planktocam-duration"
+                type="number"
+                step="0.1"
+                min="0.05"
+                value={motor().duration}
+                onInput={(event) =>
+                  setMotor((current) => ({
+                    ...current,
+                    duration: event.currentTarget.value,
+                  }))
+                }
+              />
+            </div>
+            <div>
+              <label for="planktocam-irun">IRUN (0..31)</label>
+              <input
+                id="planktocam-irun"
                 type="number"
                 min="0"
-                max="8"
-                value={motor().mres}
-                onInput={(event) => setMotor("mres", event.currentTarget.value)}
+                max="31"
+                value={motor().irun}
+                onInput={(event) =>
+                  setMotor((current) => ({
+                    ...current,
+                    irun: event.currentTarget.value,
+                  }))
+                }
               />
             </div>
             <div>
-              <label for="planktocam-vactual-scale">VACTUAL scale</label>
+              <label for="planktocam-ihold">IHOLD (0..31)</label>
               <input
-                id="planktocam-vactual-scale"
+                id="planktocam-ihold"
                 type="number"
-                step="0.05"
-                value={motor().vactual_scale}
+                min="0"
+                max="31"
+                value={motor().ihold}
                 onInput={(event) =>
-                  setMotor("vactual_scale", event.currentTarget.value)
+                  setMotor((current) => ({
+                    ...current,
+                    ihold: event.currentTarget.value,
+                  }))
                 }
               />
             </div>
           </div>
-        </details>
 
-        <div class="control-row">
-          <button disabled={motorBusy()} onClick={() => callMotor("/api/motor/status")}>
-            UART status
-          </button>
-          <button
-            class="outline"
-            disabled={motorBusy()}
-            onClick={() => callMotor("/api/motor/stop")}
-          >
-            Stop &amp; disable
-          </button>
-          <button
-            disabled={motorBusy()}
-            onClick={() => callMotor("/api/motor/nudge", { direction: "rev" })}
-          >
-            Nudge −
-          </button>
-          <button
-            disabled={motorBusy()}
-            onClick={() => callMotor("/api/motor/nudge", { direction: "fwd" })}
-          >
-            Nudge +
-          </button>
-          <button
-            class="secondary"
-            disabled={motorBusy()}
-            onClick={() => callMotor("/api/motor/run")}
-          >
-            Fwd / pause / rev cycle
-          </button>
-        </div>
-        <pre class={styles.log}>{motorLog()}</pre>
-      </section>
+          <details>
+            <summary>Kinematics (15 mm actuator defaults)</summary>
+            <div class={styles.motorGrid}>
+              <div>
+                <label for="planktocam-lead">Lead (mm/rev)</label>
+                <input
+                  id="planktocam-lead"
+                  type="number"
+                  step="0.05"
+                  value={motor().lead_mm}
+                  onInput={(event) =>
+                    setMotor((current) => ({
+                      ...current,
+                      lead_mm: event.currentTarget.value,
+                    }))
+                  }
+                />
+              </div>
+              <div>
+                <label for="planktocam-steps">Steps/rev</label>
+                <input
+                  id="planktocam-steps"
+                  type="number"
+                  step="1"
+                  value={motor().steps_per_rev}
+                  onInput={(event) =>
+                    setMotor((current) => ({
+                      ...current,
+                      steps_per_rev: event.currentTarget.value,
+                    }))
+                  }
+                />
+              </div>
+              <div>
+                <label for="planktocam-mres">MRES (0..8)</label>
+                <input
+                  id="planktocam-mres"
+                  type="number"
+                  min="0"
+                  max="8"
+                  value={motor().mres}
+                  onInput={(event) =>
+                    setMotor((current) => ({
+                      ...current,
+                      mres: event.currentTarget.value,
+                    }))
+                  }
+                />
+              </div>
+              <div>
+                <label for="planktocam-vactual-scale">VACTUAL scale</label>
+                <input
+                  id="planktocam-vactual-scale"
+                  type="number"
+                  step="0.05"
+                  value={motor().vactual_scale}
+                  onInput={(event) =>
+                    setMotor((current) => ({
+                      ...current,
+                      vactual_scale: event.currentTarget.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+          </details>
+
+          <div class="control-row">
+            <button disabled={motorBusy()} onClick={() => callMotor("/api/motor/status")}>
+              UART status
+            </button>
+            <button
+              class="outline"
+              disabled={motorBusy()}
+              onClick={() => callMotor("/api/motor/stop")}
+            >
+              Stop &amp; disable
+            </button>
+            <button
+              disabled={motorBusy()}
+              onClick={() => callMotor("/api/motor/nudge", { direction: "rev" })}
+            >
+              Nudge −
+            </button>
+            <button
+              disabled={motorBusy()}
+              onClick={() => callMotor("/api/motor/nudge", { direction: "fwd" })}
+            >
+              Nudge +
+            </button>
+            <button
+              class="secondary"
+              disabled={motorBusy()}
+              onClick={() => callMotor("/api/motor/run")}
+            >
+              Fwd / pause / rev cycle
+            </button>
+          </div>
+          <pre class={styles.log}>{motorLog()}</pre>
+        </section>
+      </div>
     </>
   )
 }
