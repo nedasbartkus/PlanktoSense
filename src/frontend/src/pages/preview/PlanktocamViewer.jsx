@@ -148,7 +148,7 @@ export default function PlanktocamViewer() {
     setBusy(true)
     setMessage("Running camera Auto-EV…")
     try {
-      const result = await api("/api/cam/auto-ev")
+      const result = await api("/api/cam/auto-ev", {})
       if (result.status) {
         setCamera(result.status)
         if (result.status.zoom != null) setZoom(Number(result.status.zoom) || 1)
@@ -167,7 +167,7 @@ export default function PlanktocamViewer() {
     setBusy(true)
     setMessage("Saving frame…")
     try {
-      const result = await api("/save-frame")
+      const result = await api("/save-frame", {})
       setMessage(`Saved: ${result.file}`)
     } catch (error) {
       setMessage(`Error: ${error.message}`)
@@ -180,7 +180,7 @@ export default function PlanktocamViewer() {
     setBusy(true)
     setMessage("Starting video recording…")
     try {
-      const result = await api("/api/record/start")
+      const result = await api("/api/record/start", {})
       setRecording({ recording: true, file: result.file || "", elapsed: 0 })
       recStartTs = Date.now()
       clearInterval(recTimer)
@@ -199,7 +199,7 @@ export default function PlanktocamViewer() {
     setBusy(true)
     setMessage("Finalizing MP4…")
     try {
-      const result = await api("/api/record/stop")
+      const result = await api("/api/record/stop", {})
       clearInterval(recTimer)
       setRecording({ recording: false, file: result.file || "", elapsed: 0 })
       setMessage(`Saved video: ${result.file}`)
