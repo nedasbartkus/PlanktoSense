@@ -30,6 +30,7 @@ export default function Segmentation() {
   const [selected, setSelected] = createSignal(new Set())
   const [useClassic, setUseClassic] = createSignal(true)
   const [useML, setUseML] = createSignal(false)
+  const [classifyObjects, setClassifyObjects] = createSignal(false)
   let statusRevision = 0
   let imagesSubscribed = false
   let selectAllInput
@@ -302,6 +303,15 @@ export default function Segmentation() {
               {notice() || status()}
             </p>
             {error() && <p class={styles.error} role="alert">{error()}</p>}
+            <label class={styles.classify}>
+              <input
+                type="checkbox"
+                checked={classifyObjects()}
+                disabled={running()}
+                onChange={(event) => setClassifyObjects(event.currentTarget.checked)}
+              />
+              Classify with machine learning
+            </label>
             <div class={styles.actions}>
               <button
                 class={styles.stopButton}
@@ -317,7 +327,12 @@ export default function Segmentation() {
                 disabled={!connected() || running() || pending() || selected().size === 0 || !segmentationType()}
                 onClick={() =>
                   void sendCommand(
-                    () => startSegmentation([...selected()], segmentationType()),
+                    () =>
+                                          startSegmentation(
+                                            [...selected()],
+                                            segmentationType(),
+                                            classifyObjects(),
+                                          ),
                     "segmentation",
                   )
                 }

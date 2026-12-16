@@ -28,6 +28,9 @@ import datetime
 # Libraries manipulate json format, execute bash commands
 import json
 
+import csv
+import platform
+
 # Library for starting processes
 import multiprocessing
 import os
@@ -103,6 +106,11 @@ class SegmenterProcess(multiprocessing.Process):
         self.__archive_fn = ""
         self.__process_id = ""
         self.__flat = None
+        # DB mode only: {image path: [(x, y, w, h, crop path relative to data)]} filled by the
+        # classic pipeline, then written to the `object` table
+        self.__collected_objects = None
+        self.__current_image_path = None
+        self.__classifier = None
         self.__mask_array = None
         self.__mask_to_remove = None
         self.__save_debug_img = True
@@ -549,6 +557,17 @@ class SegmenterProcess(multiprocessing.Process):
 
             self._save_image(obj_image, object_fn)
 
+            if self.__collected_objects is not None and self.__current_image_path:
+                self.__collected_objects.setdefault(self.__current_image_path, []).append(
+                    (
+                        int(metadata["bx"]),
+                        int(metadata["by"]),
+                        int(metadata["bw"]),
+                        int(metadata["bh"]),
+                        os.path.relpath(object_fn, self.__data_path),
+                    )
+                )
+
             if self.__save_debug_img:
                 self._save_mask(
                     region.filled_image,
@@ -676,6 +695,7 @@ class SegmenterProcess(multiprocessing.Process):
             if self._check_for_stop():
                 break
             filename = os.path.basename(image_path)
+            self.__current_image_path = image_path
             name = os.path.splitext(filename)[0]
 
             # Publish the object_id to via MQTT to Node-RED
@@ -897,13 +917,16 @@ class SegmenterProcess(multiprocessing.Process):
         # Reset process_id
         self.__process_id = ""
 
-    def segment_images(self, image_ids, ecotaxa_export=True, segmentationType="classic"):
+    def segment_images(
+        self, image_ids, ecotaxa_export=True, segmentationType="classic", classify=False
+    ):
         """Segments the images selected by their database image_id
 
         Args:
             image_ids (list[int]): image_id values from the `image` table
             ecotaxa_export (bool, optional): generates ecotaxa export data. Defaults to True.
             segmentationType (str, optional): classic / ML-segmentation / both.
+            classify (bool, optional): classify the resulting objects with the ML classifier.
         """
         logger.info(f"The pipeline will be run on {len(image_ids)} images from the database")
         self._begin_run()
@@ -948,14 +971,16 @@ class SegmenterProcess(multiprocessing.Process):
                 )
             try:
                 self._segment_sample_images(
-                    sample, size, group_images, ecotaxa_export, segmentationType
+                    sample, size, group_images, ecotaxa_export, segmentationType, classify
                 )
             except Exception as e:
                 logger.exception(f"There was an error while segmenting {sample}")
                 exception = e
         self._finish_run(exception)
 
-    def _segment_sample_images(self, sample, size, images, ecotaxa_export, segmentationType):
+    def _segment_sample_images(
+        self, sample, size, images, ecotaxa_export, segmentationType, classify=False
+    ):
         image_paths = [image["path"] for image in images]
         missing = [p for p in image_paths if not os.path.isfile(p)]
         if missing:
@@ -998,6 +1023,10 @@ class SegmenterProcess(multiprocessing.Process):
         for path in (self.__working_obj_path, self.__working_debug_path):
             os.makedirs(path, exist_ok=True)
 
+        # A new segmentation replaces the objects (and predictions) of these images
+        image_ids = [image["image_id"] for image in images]
+        planktoscope.segmenter.database.clear_objects(self.__db_path, image_ids)
+
         # Segmentation type switch
         if segmentationType in ("ML-segmentation", "both"):
             from ML_segmenter import predict
@@ -1009,12 +1038,117 @@ class SegmenterProcess(multiprocessing.Process):
                     (*o["bbox"], os.path.relpath(o["path"], self.__data_path)) for o in objects
                 ]
                 planktoscope.segmenter.database.replace_objects(
-                    self.__db_path, image_id_by_path[image_path], rows
+                    self.__db_path, image_id_by_path[image_path], rows, replace=False
                 )
                 logger.info(f"Saved {len(rows)} ML objects for {os.path.basename(image_path)}")
         if segmentationType in ("classic", "both"):
             self._set_classic_process_metadata()
-            self._pipe(ecotaxa_export, image_paths)
+            self.__collected_objects = {}
+            try:
+                self._pipe(ecotaxa_export, image_paths)
+                image_id_by_path = {image["path"]: image["image_id"] for image in images}
+                for image_path, rows in self.__collected_objects.items():
+                    planktoscope.segmenter.database.replace_objects(
+                        self.__db_path, image_id_by_path[image_path], rows, replace=False
+                    )
+            finally:
+                self.__collected_objects = None
+                self.__current_image_path = None
+
+        if classify:
+            objects = planktoscope.segmenter.database.get_objects(
+                self.__db_path, image_ids, self.__data_path
+            )
+            self.classify(
+                objects, os.path.join(self.__data_path, "classifications", f"{sample}.csv")
+            )
+
+    def classify(self, objects, csv_path):
+        """Classify segmented objects with the ML classifier (ML_classifier/predict.py).
+
+        Writes the predicted classes to a CSV file and stores them in the `prediction` table.
+
+        Args:
+            objects (list[dict]): rows from database.get_objects (object_id, image_id, path, ...)
+            csv_path (str): CSV file to write
+
+        Returns:
+            list[dict]: one result per classified object
+        """
+        if not objects:
+            logger.warning("No objects to classify")
+            return []
+
+        self.segmenter_client.client.publish(
+            "status/segmenter", f'{{"status":"Classifying {len(objects)} objects"}}'
+        )
+        if self.__classifier is None:
+            from ML_classifier.predict import PlanktonUNet
+
+            # NPU model on the Rock (aarch64), ONNX model everywhere else (laptops)
+            default_model = (
+                "unet_multitask.rknn" if platform.machine() == "aarch64" else "unet_multitask.onnx"
+            )
+            model_file = os.environ.get("ML_CLASSIFIER_MODEL") or os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "..",
+                "..",
+                "ML_classifier",
+                default_model,
+            )
+            self.__classifier = PlanktonUNet(os.path.normpath(model_file))
+
+        model_name, model_version = "PlanktoScope-UNet-multitask", "v1"
+        results = []
+        for obj in objects:
+            crop = cv2.imread(obj["path"], cv2.IMREAD_COLOR)
+            if crop is None:
+                logger.warning(f"Could not read object crop {obj['path']}, skipping")
+                continue
+            prediction = self.__classifier(crop)
+            results.append(
+                {
+                    "object_id": obj["object_id"],
+                    "image_id": obj["image_id"],
+                    "path": obj["path_on_disk"],
+                    "label": prediction["label"],
+                    "best_guess": prediction["best_guess"],
+                    "confidence": prediction["confidence"],
+                    "unsure": prediction["unsure"],
+                }
+            )
+
+        os.makedirs(os.path.dirname(csv_path), exist_ok=True)
+        with open(csv_path, "w", newline="", encoding="utf-8") as csv_file:
+            writer = csv.DictWriter(
+                csv_file,
+                fieldnames=[
+                    "object_id",
+                    "image_id",
+                    "path",
+                    "label",
+                    "best_guess",
+                    "confidence",
+                    "unsure",
+                    "model_name",
+                    "model_version",
+                ],
+            )
+            writer.writeheader()
+            for result in results:
+                writer.writerow(
+                    {**result, "model_name": model_name, "model_version": model_version}
+                )
+
+        planktoscope.segmenter.database.add_predictions(
+            self.__db_path,
+            [
+                (r["object_id"], r["label"], r["confidence"], model_name, model_version)
+                for r in results
+            ],
+        )
+        logger.success(f"Classified {len(results)} objects, results in {csv_path}")
+        return results
 
     def segment_path(self, path, ecotaxa_export, segmentationType='classic'):
         """Starts the segmentation in the given path
@@ -1118,6 +1252,7 @@ class SegmenterProcess(multiprocessing.Process):
 
         return True
 
+
     @logger.catch
     def treat_message(self):
         if not self.segmenter_client.new_message_received():
@@ -1174,7 +1309,9 @@ class SegmenterProcess(multiprocessing.Process):
 
         image_ids = message.get("image_ids")
         if image_ids is not None:
-            self.segment_images(image_ids, ecotaxa_export, segmentationType)
+            self.segment_images(
+                image_ids, ecotaxa_export, segmentationType, bool(settings.get("classify", False))
+            )
             return
 
         path = message.get("path")

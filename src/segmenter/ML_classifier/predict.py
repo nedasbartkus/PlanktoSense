@@ -60,7 +60,12 @@ class PlanktonUNet:
     def run(self, square_rgb):
         """Raw outputs for one 224 x 224 RGB uint8 image: mask logits (224, 224), class logits (279,)."""
         if self.sess is not None:
-            x = ((square_rgb.astype(np.float32) - MEAN) / STD).transpose(2, 0, 1)[None]
+            meta = self.sess.get_inputs()[0]
+            if 'uint8' in meta.type:  # normalisation is built into this export: raw RGB in
+                nchw = len(meta.shape) == 4 and meta.shape[1] == 3
+                x = np.ascontiguousarray(square_rgb.transpose(2, 0, 1) if nchw else square_rgb)[None]
+            else:
+                x = ((square_rgb.astype(np.float32) - MEAN) / STD).transpose(2, 0, 1)[None]
             mask, logits = self.sess.run(None, {self.inp: x})[:2]
         else:
             mask, logits = self.rk.inference(inputs=[np.ascontiguousarray(square_rgb[None])], data_format='nhwc')[:2]

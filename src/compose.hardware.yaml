@@ -1,6 +1,12 @@
 # Rock 5B override: real hardware drivers.
-# Set GPIO and UART mappings for the enabled Rock 5B device tree before using this file.
-# Do not enable privileged mode or mount all of /dev.
+#   docker compose -f compose.yaml -f compose.hardware.yaml up -d --build     (or `just up`)
+#
+# Every `devices:` entry is a TODO placeholder until the wiring is known. Uncomment and adjust
+# per service. Pass single device nodes; do NOT use `privileged: true`.
+# Find device nodes on the Rock with: ls -l /dev/ttyS* /dev/ttyUSB* /dev/i2c-* /dev/video* /dev/dri
+#
+# Real HALs that are still stubs raise NotImplementedError: the service publishes
+# status/<name> {"status": "error", ...} or replies with an error, and keeps running.
 
 x-real: &real
   HAL: real
@@ -13,61 +19,29 @@ services:
   pump:
     build:
       args:
-        UV_GROUPS: hardware
-    environment:
-      <<: *real
-      TMC2209_PORT: /dev/ttyS2
-      TMC2209_BAUDRATE: "115200"
-      TMC2209_LOCK_FILE: /data/.tmc2209-uart.lock
-      PUMP_TMC2209_ADDRESS: ${PUMP_TMC2209_ADDRESS:-1}
-    devices:
-      - /dev/ttyS2:/dev/ttyS2
+        UV_GROUPS: hardware # TODO(rock5b): Pi-only libraries in this group, see pyproject.toml
+    environment: *real
+    # devices:
+    #   - /dev/ttyS7:/dev/ttyS7 # TODO(pump): TMC2209 UART (pump stepper)
 
   focus:
-    environment:
-      <<: *real
-      TMC2209_PORT: /dev/ttyS2
-      TMC2209_BAUDRATE: "115200"
-      TMC2209_LOCK_FILE: /data/.tmc2209-uart.lock
-      FOCUS_TMC2209_ADDRESS: ${FOCUS_TMC2209_ADDRESS:-2}
-    devices:
-      - /dev/ttyS2:/dev/ttyS2
+    environment: *real
+    # devices:
+    #   - /dev/ttyS7:/dev/ttyS7 # TODO(focus): TMC2209 UART (shared bus with pump? address pins)
 
   light:
-    environment:
-      <<: *real
-      LIGHT_SOFTWARE_PWM_HZ: ${LIGHT_SOFTWARE_PWM_HZ:-100}
-      LED_RED_GPIOCHIP: ${LED_GPIOCHIP_1:-/dev/gpiochip1}
-      LED_RED_GPIO_LINE: ${LED_RED_GPIO_LINE:-31}
-      LED_GREEN_GPIOCHIP: ${LED_GPIOCHIP_1:-/dev/gpiochip1}
-      LED_GREEN_GPIO_LINE: ${LED_GREEN_GPIO_LINE:-15}
-      LED_BLUE_GPIOCHIP: ${LED_GPIOCHIP_3:-/dev/gpiochip3}
-      LED_BLUE_GPIO_LINE: ${LED_BLUE_GPIO_LINE:-7}
-    devices:
-      - ${LED_GPIOCHIP_1:-/dev/gpiochip1}:${LED_GPIOCHIP_1:-/dev/gpiochip1}
-      - ${LED_GPIOCHIP_3:-/dev/gpiochip3}:${LED_GPIOCHIP_3:-/dev/gpiochip3}
+    environment: *real
+    # devices:
+    #   - /dev/i2c-7:/dev/i2c-7 # TODO(light): LED driver on I2C
 
   bubbler:
-    environment:
-      <<: *real
-      BUBBLER_IN1_GPIOCHIP: ${ROCK5_GPIOCHIP:-/dev/gpiochip3}
-      BUBBLER_IN1_GPIO_LINE: ${BUBBLER_IN1_GPIO_LINE:-15}
-      BUBBLER_IN2_GPIOCHIP: ${ROCK5_GPIOCHIP:-/dev/gpiochip3}
-      BUBBLER_IN2_GPIO_LINE: ${BUBBLER_IN2_GPIO_LINE:-16}
-    devices:
-      - ${ROCK5_GPIOCHIP:-/dev/gpiochip3}:${ROCK5_GPIOCHIP:-/dev/gpiochip3}
-
-  env-pump:
-    environment:
-      <<: *real
-      ENV_PUMP_GPIOCHIP: ${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}
-      ENV_PUMP_GPIO_LINE: ${ENV_PUMP_GPIO_LINE:-17}
-    devices:
-      - ${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}:${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}
+    environment: *real
+    # devices:
+    #   - /dev/i2c-7:/dev/i2c-7 # TODO(bubbler): MCP4725 DAC on I2C
 
   imager:
     environment: *real
-    # devices: # IMX477 on the RK3588 camera pipeline; verify with media-ctl/v4l2-ctl.
+    # devices:                  # TODO(imager): IMX477 on the RK3588 camera pipeline (MIPI CSI)
     #   - /dev/video0:/dev/video0
     #   - /dev/media0:/dev/media0
     #   - /dev/v4l-subdev0:/dev/v4l-subdev0
@@ -75,12 +49,12 @@ services:
   oxygen:
     environment: *real
     # devices:
-    #   - /dev/ttyUSB0:/dev/ttyUSB0 # TODO(oxygen): PyroScience TOFTC2
+    #   - /dev/ttyUSB0:/dev/ttyUSB0 # TODO(oxygen): PyroScience TOFTC2 (USB serial)
 
   ph:
     environment: *real
     # devices:
-    #   - /dev/ttyUSB1:/dev/ttyUSB1 # TODO(ph): PyroScience pH reader
+    #   - /dev/ttyUSB1:/dev/ttyUSB1 # TODO(ph): PyroScience pH reader (USB serial)
 
   salinity:
     environment: *real
@@ -95,33 +69,19 @@ services:
   optical:
     environment: *real
     # devices:
-    #   - /dev/i2c-7:/dev/i2c-7 # TODO(optical): ADC for the photodiodes
+    #   - /dev/i2c-7:/dev/i2c-7    # TODO(optical): ADC for the photodiodes
     #   - /dev/gpiochip3:/dev/gpiochip3 # TODO(optical): 620 nm LED enable
 
-  # Frames come from the Red Pitaya over Ethernet (TCP); spectroscopy LED requests go to the
-  # STEMlab LP5814 over MQTT and require the separately configured STEMlab app.
-  # The Rock container reaches both the broker and Red Pitaya through the default bridge network.
-  # TODO(spectrometer-hw): fixed IP / DHCP reservation for the Red Pitaya; Gigabit link between
-  # the Red Pitaya and the Rock (same switch, or a direct cable with static addresses).
   spectrometer:
-    environment:
-      <<: *real
-      SPECTROMETER_SOURCE: redpitaya
-      REDPITAYA_HOST: ${REDPITAYA_HOST:-redpitaya.local}
-      REDPITAYA_PORT: "5555"
-      SPECTROMETER_LIGHT_CONTROL: "1"
-      STEMLAB_FPGA_DEVICE_ID: ${STEMLAB_FPGA_DEVICE_ID:-demo}
-      STEMLAB_LED_ACK_TIMEOUT_S: "5"
-      AUTOSTART: "0"                 # measurements are requested on demand
-      SPECTRUM_STORE: npz            # add ",raw" to keep raw frames (~69 GB/h at full rate)
-      # SPECTROMETER_CONFIG: /data/config/spectrometer.toml
-      # WAVELENGTH_CALIBRATION: /data/config/wavelength_calibration.json  # TODO(spectrometer-hw)
-      # CHLOROPHYLL_CALIBRATION: /data/config/chl_fluorescence.json       # TODO(chlorophyll-cal)
+    environment: *real
+    # devices:
+    #   - /dev/bus/usb:/dev/bus/usb # TODO(spectrometer): FT232H (or vendor USB); prefer a udev
+    #                               # symlink + single node instead of the whole USB tree
 
   classifier:
     environment: *real
     # devices:
-    #   - /dev/dri/renderD129:/dev/dri/renderD129 # TODO(classifier): RK3588 NPU
+    #   - /dev/dri/renderD129:/dev/dri/renderD129 # TODO(classifier): RK3588 NPU (rknpu)
 
   # ML segmentation runs the .rknn model on the NPU (rknnlite). Needs the NPU device and the
   # host's librknnrt.so. Check: ls -l /dev/rknpu* /dev/dri/renderD* /usr/lib/librknnrt.so
@@ -132,11 +92,9 @@ services:
     volumes:
       - ${PLANKTOSENSE_DATA:-./data}:/data
       - /usr/lib/librknnrt.so:/usr/lib/librknnrt.so:ro
-      - /sys/firmware/devicetree/base:/sys/firmware/devicetree/base:ro
     environment:
-      ML_SEGMENTER_OUT: /data/ml-predictions
-    security_opt:
-      - systempaths=unconfined
+      ML_SEGMENTER_OUT: /data/ml/predictions
+
     # rknnlite reads /proc/device-tree/compatible to identify the SoC. That path points into
     # /sys/firmware, which Docker masks by default (a bind mount on it is shadowed), so unmask it.
 
