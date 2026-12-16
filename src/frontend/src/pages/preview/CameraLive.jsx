@@ -1,0 +1,345 @@
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
+import styles from "./CameraLive.module.css"
+
+// Talks to the PlanktoCam viewer server (server.py): an MJPEG proxy of the camera plus
+// /api/cam/*, /api/record/* and /save-frame. The base URL is a same-origin proxy path by
+// default (see docker/proxy.nginx.conf), or a full URL such as http://rock-5b:8080.
+const BASE_KEY = "planktocam.base"
+const DEFAULT_BASE = "/planktocam"
+const zoomLevels = [1, 2, 4]
+
+function formatExposure(us) {
+  const seconds = Number(us) / 1e6
+  if (!Number.isFinite(seconds) || seconds <= 0) return "–"
+  return seconds >= 0.1
+    ? `${seconds.toFixed(2)} s`
+    : `1/${Math.round(1 / seconds)} s`
+}
+
+function fpsLabel(fps) {
+  const value = Number(fps)
+  return Number.isFinite(value) && value > 0 ? `${value.toFixed(1)} fps` : "– fps"
+}
+
+export default function CameraLive(props) {
+  const [base, setBase] = createSignal(
+    localStorage.getItem(BASE_KEY) || DEFAULT_BASE,
+  )
+  const [streamSrc, setStreamSrc] = createSignal("")
+  const [state, setState] = createSignal("connecting")
+  const [metrics, setMetrics] = createSignal(null)
+  const [zoom, setZoom] = createSignal(1)
+  const [message, setMessage] = createSignal("Ready.")
+  const [autoEvBusy, setAutoEvBusy] = createSignal(false)
+  const [recording, setRecording] = createSignal(false)
+  const [recSeconds, setRecSeconds] = createSignal(0)
+
+  let stage
+  let image
+  let pollTimer
+  let recTimer
+  let recStart = 0
+  let disposed = false
+
+  const endpoint = (path) => `${base().replace(/\/+$/, "")}${path}`
+
+  function connect() {
+    setState("connecting")
+    setStreamSrc(`${endpoint("/stream.mjpg")}?t=${Date.now()}`)
+  }
+
+  function changeBase(value) {
+    const next = value.trim() || DEFAULT_BASE
+    setBase(next)
+    localStorage.setItem(BASE_KEY, next)
+    connect()
+  }
+
+  async function api(path, options) {
+    const response = await fetch(endpoint(path), options)
+    const data = await response.json()
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`)
+    return data
+  }
+
+  function applyMetrics(next) {
+    if (!next || next.error) return
+    setMetrics(next)
+    if (next.zoom != null) setZoom(Number(next.zoom))
+  }
+
+  async function pollMetrics() {
+    try {
+      const response = await fetch(endpoint("/api/cam/status"), {
+        cache: "no-store",
+      })
+      if (response.ok) applyMetrics(await response.json())
+    } catch {
+      // The camera or the viewer server is unreachable; the stream badge shows that.
+    }
+    if (!disposed) pollTimer = setTimeout(pollMetrics, 800)
+  }
+
+  async function setView(payload, okText) {
+    try {
+      const next = await api("/api/cam/view", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+      applyMetrics(next)
+      setMessage(okText(next))
+    } catch (error) {
+      setMessage(`Zoom error: ${error.message}`)
+    }
+  }
+
+  function zoomTo(level) {
+    void setView({ zoom: level }, (next) => `Zoom set to ${next.zoom ?? level}×`)
+  }
+
+  function clickZoom(event) {
+    const rect = image.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const fx = Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1)
+    const fy = Math.min(Math.max((event.clientY - rect.top) / rect.height, 0), 1)
+    const target = zoom() === 1 ? 2 : zoom()
+    void setView(
+      { zoom: target, fx, fy },
+      (next) =>
+        `Zoom ${next.zoom ?? target}× centred at (${fx.toFixed(2)}, ${fy.toFixed(2)})`,
+    )
+  }
+
+  async function autoEv() {
+    setAutoEvBusy(true)
+    setMessage("Running camera Auto-EV…")
+    try {
+      const data = await api("/api/cam/auto-ev", { method: "POST" })
+      if (data.status) applyMetrics(data.status)
+      setMessage(
+        `Auto-EV done: EV=${data.ev}, clipped=${Number(data.clipped_pct ?? 0).toFixed(1)}%`,
+      )
+    } catch (error) {
+      setMessage(`Auto-EV error: ${error.message}`)
+    } finally {
+      setAutoEvBusy(false)
+    }
+  }
+
+  async function snapshot() {
+    setMessage("Saving frame…")
+    try {
+      const data = await api("/save-frame", { method: "POST" })
+      setMessage(`Saved: ${data.file}`)
+    } catch (error) {
+      setMessage(`Error: ${error.message}`)
+    }
+  }
+
+  function setRecordingState(active, elapsed = 0) {
+    setRecording(active)
+    clearInterval(recTimer)
+    if (active) {
+      recStart = Date.now() - elapsed * 1000
+      const tick = () => setRecSeconds(Math.floor((Date.now() - recStart) / 1000))
+      tick()
+      recTimer = setInterval(tick, 500)
+    }
+  }
+
+  async function startRecording() {
+    setMessage("Starting video recording…")
+    try {
+      const data = await api("/api/record/start", { method: "POST" })
+      setRecordingState(true)
+      setMessage(`Recording to ${data.file}`)
+    } catch (error) {
+      setMessage(`Record error: ${error.message}`)
+    }
+  }
+
+  async function stopRecording() {
+    setMessage("Finalizing MP4…")
+    try {
+      const data = await api("/api/record/stop", { method: "POST" })
+      setRecordingState(false)
+      setMessage(`Saved video: ${data.file}`)
+    } catch (error) {
+      setRecordingState(false)
+      setMessage(`Stop error: ${error.message}`)
+    }
+  }
+
+  function fullscreen() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {})
+    } else {
+      stage.requestFullscreen().catch(() => {})
+    }
+  }
+
+  onMount(() => {
+    connect()
+    void pollMetrics()
+    api("/api/record/status")
+      .then((data) => {
+        if (data.recording) setRecordingState(true, data.elapsed || 0)
+      })
+      .catch(() => {})
+  })
+
+  onCleanup(() => {
+    disposed = true
+    clearTimeout(pollTimer)
+    clearInterval(recTimer)
+  })
+
+  const sharpness = () => Number(metrics()?.sharpness ?? 0)
+  const peak = () => Number(metrics()?.peak ?? 0)
+  const clipped = () => Number(metrics()?.clipped_pct ?? 0)
+  const ratio = () => (peak() > 0 ? Math.min(1, sharpness() / peak()) : 0)
+  const fps = () => metrics()?.fps
+
+  return (
+    <>
+      <div class={styles.primaryView}>
+        <div class={styles.stage} ref={stage}>
+          <Show when={streamSrc()}>
+            <img
+              ref={image}
+              class={styles.stream}
+              src={streamSrc()}
+              alt="PlanktoCam live stream"
+              onLoad={() => setState("live")}
+              onError={() => setState("error")}
+              onClick={clickZoom}
+            />
+          </Show>
+          <div class={styles.badges}>
+            <span
+              classList={{
+                [styles.dot]: true,
+                [styles.live]: state() === "live",
+                [styles.err]: state() === "error",
+              }}
+            />
+            <span>
+              {state() === "live"
+                ? "Live"
+                : state() === "error"
+                  ? "Stream offline / unreachable"
+                  : "Connecting…"}
+            </span>
+            <span class={styles.fps}>{state() === "live" ? fpsLabel(fps()) : "– fps"}</span>
+          </div>
+          <Show when={props.status}>
+            <p class={styles.deviceStatus} role="status">
+              {props.status}
+            </p>
+          </Show>
+        </div>
+      </div>
+
+      <section class={styles.panel} aria-label="Camera controls">
+        <h2>Camera</h2>
+
+        <div class={styles.metrics}>
+          <div>
+            <span class={styles.small}>Sharpness</span>
+            <strong class={styles.bigNumber}>{sharpness().toFixed(1)}</strong>
+          </div>
+          <div class={styles.metricsRight}>
+            <span class={styles.small}>
+              Peak: <b>{peak().toFixed(1)}</b>
+            </span>
+            <span
+              class={styles.small}
+              classList={{ [styles.warn]: clipped() > 1 }}
+            >
+              Clipped: {clipped().toFixed(1)}%
+            </span>
+          </div>
+        </div>
+        <div class={styles.bar}>
+          <div
+            style={{ width: `${ratio() * 100}%` }}
+            classList={{ [styles.barOk]: peak() > 0 && ratio() >= 0.97 }}
+          />
+        </div>
+        <p class={styles.small}>
+          Zoom {metrics()?.zoom ?? 1}× · EV {metrics()?.ev ?? 0} ·{" "}
+          {formatExposure(metrics()?.exposure_us)}
+          <Show when={metrics()?.gain != null}>
+            {" "}
+            · gain {Number(metrics().gain).toFixed(1)}×
+          </Show>
+        </p>
+
+        <div class={styles.group} aria-label="Zoom">
+          <For each={zoomLevels}>
+            {(level) => (
+              <button
+                type="button"
+                classList={{ [styles.selected]: zoom() === level }}
+                aria-pressed={zoom() === level}
+                onClick={() => zoomTo(level)}
+              >
+                {level}×
+              </button>
+            )}
+          </For>
+        </div>
+        <p class={styles.small}>Click the image to zoom in on that spot.</p>
+
+        <div class={styles.row}>
+          <button type="button" onClick={connect}>
+            Reconnect
+          </button>
+          <button type="button" onClick={fullscreen}>
+            Fullscreen
+          </button>
+        </div>
+        <button type="button" disabled={autoEvBusy()} onClick={autoEv}>
+          Auto-EV
+        </button>
+        <button type="button" onClick={snapshot}>
+          Save snapshot
+        </button>
+        <div class={styles.row}>
+          <button
+            type="button"
+            class={styles.record}
+            disabled={recording()}
+            onClick={startRecording}
+          >
+            Record video
+          </button>
+          <button type="button" disabled={!recording()} onClick={stopRecording}>
+            Stop video
+          </button>
+        </div>
+        <Show when={recording()}>
+          <p class={styles.small} role="status">
+            Recording… {recSeconds()}s
+          </p>
+        </Show>
+        <p class={styles.small} role="status">
+          {message()}
+        </p>
+
+        <details class={styles.advanced}>
+          <summary>Viewer server</summary>
+          <label>
+            URL (same-origin path or http://host:8080)
+            <input
+              type="text"
+              value={base()}
+              onChange={(event) => changeBase(event.currentTarget.value)}
+            />
+          </label>
+        </details>
+      </section>
+    </>
+  )
+}
