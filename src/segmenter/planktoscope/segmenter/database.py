@@ -1,4 +1,6 @@
-"""Read-only access to the PlanktoSense SQLite database for the segmenter.
+"""Access to the PlanktoSense SQLite database for the segmenter.
+
+Reads are read-only; the only write is `replace_objects` (segmented objects of an image).
 
 Kept free of cv2/numpy so it can be tested without the image-processing stack.
 """
@@ -56,3 +58,26 @@ def get_images(db_path, image_ids, data_path):
     for row in rows:
         row["path"] = resolve_image_path(row["path_on_disk"], data_path)
     return rows
+
+
+def replace_objects(db_path, image_id, objects):
+    """Replace the `object` rows of one image.
+
+    objects: list of (bbox_x, bbox_y, bbox_w, bbox_h, path_on_disk). Re-running a segmentation
+    replaces the previous rows (and their predictions) instead of duplicating them.
+    """
+    with closing(sqlite3.connect(db_path, timeout=10)) as con, con:  # `con` = transaction
+        con.execute("PRAGMA foreign_keys = ON")
+        old = [
+            r[0] for r in con.execute("SELECT object_id FROM object WHERE image_id = ?", (image_id,))
+        ]
+        if old:
+            marks = ",".join("?" * len(old))
+            con.execute(f"DELETE FROM prediction WHERE object_id IN ({marks})", old)
+            con.execute("DELETE FROM object WHERE image_id = ?", (image_id,))
+        con.executemany(
+            "INSERT INTO object (image_id, bbox_x, bbox_y, bbox_w, bbox_h, path_on_disk)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            [(image_id, *o) for o in objects],
+        )
+    return len(objects)
