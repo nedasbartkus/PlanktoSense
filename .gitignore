@@ -22,3 +22,6 @@ ML-training/old-runs
 ML-training/base-models
 runs/
 models/
+
+# Gaudi test results copied from the Rock
+results-rock/

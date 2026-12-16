@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ssh rock 'cd ~/PlanktoSense/src/tools/gaudi_tests && uv run python -m gaudi_tests:*)",
+      "Bash(ssh rock 'v4l2-ctl:*)",
+      "Bash(ssh rock 'ls:*)",
+      "Bash(ssh rock 'cat:*)",
+      "Bash(rsync -a src/tools/gaudi_tests/ rock:PlanktoSense/src/tools/gaudi_tests/:*)",
+      "Bash(rsync -a rock:PlanktoSense/src/tools/gaudi_tests/results/ ./results-rock/:*)",
+      "Bash(ssh rock 'python3 led.py:*)"
+    ]
+  }
+}
