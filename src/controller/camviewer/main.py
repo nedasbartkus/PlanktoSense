@@ -12,6 +12,7 @@ re-exposes them for the preview page (frontend/src/pages/preview/CameraLive.jsx,
   GET  /stream.mjpg[?fps=F]  MJPEG of the newest frames (drops frames for slow clients)
   GET  /api/cam/status       Pi /status plus camera fps and frame size
   POST /api/cam/view         {"zoom", "fx", "fy"} -> Pi /view
+  POST /api/cam/exposure     {"exposure_us", "gain"} -> Pi /exposure (0 or absent = automatic)
   POST /api/cam/auto-ev      step the Pi EV until highlights stop clipping
   POST /save-frame           full-resolution snapshot on the Pi (JPEG + DNG), copied here
   GET  /api/record/status    recording state
@@ -344,6 +345,19 @@ def view_path(data: Json) -> str:
     return f"/view?{qs}" if qs else "/view"
 
 
+def exposure_path(data: Json) -> str:
+    """Pi /exposure request for a frontend {"exposure_us", "gain"} body.
+
+    0 or a missing value means automatic. The Pi caps the exposure at the frame time,
+    so a manual exposure never lowers the frame rate.
+    """
+    exposure_us = int(data.get("exposure_us") or 0)
+    gain = float(data.get("gain") or 0)
+    if exposure_us < 0 or gain < 0:
+        raise ValueError("exposure_us and gain must be >= 0")
+    return "/exposure?" + urllib.parse.urlencode({"us": exposure_us, "gain": gain})
+
+
 def next_ev(status: Json, ev: float) -> float | None:
     """One Auto-EV step: lower EV when highlights clip, raise it when the image is clearly dark.
 
@@ -608,6 +622,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/api/cam/view":
             try:
                 st = pi_post_json(view_path(self.read_json_body()))
+                st.update(frame_info())
+                self.send_json(200, st)
+            except Exception as exc:
+                self.send_json(502, {"error": str(exc)})
+        elif path == "/api/cam/exposure":
+            try:
+                req_path = exposure_path(self.read_json_body())
+            except (ValueError, TypeError) as exc:
+                self.send_json(400, {"error": str(exc)})
+                return
+            try:
+                st = pi_post_json(req_path)
                 st.update(frame_info())
                 self.send_json(200, st)
             except Exception as exc:
