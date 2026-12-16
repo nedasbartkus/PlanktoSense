@@ -14,6 +14,7 @@ const links = [
   ["/bookmarks", "Bookmarks"],
   ["/factory", "Factory"],
   ["/developer-mode", "Developer mode"],
+  ["/mechatronics", "Mechatronics"],
 ]
 
 export default function PageLayout(props) {

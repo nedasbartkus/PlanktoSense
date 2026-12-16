@@ -75,3 +75,7 @@ just dev
 ```
 
 The status will be automatically published to new subscribers.
+
+The Rock 5B real HAL sends timed TMC2209 velocity commands. There is no STEP/DIR feedback or home
+switch in the current schematic, so the stage must be homed mechanically and protected by external
+travel stops; the per-command software limit is not an absolute position limit.
