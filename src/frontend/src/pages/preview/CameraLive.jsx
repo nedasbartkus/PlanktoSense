@@ -38,6 +38,24 @@ function manualLabel(status) {
   return parts.join(", ")
 }
 
+const sizeKey = (size) => (size ? `${size[0]}x${size[1]}` : "")
+const parseSize = (key) => key.split("x").map(Number)
+
+// Stream size choices for a sensor mode: full, 3/4, 1/2, 3/8 and 1/4 of it (even sizes).
+function streamSizes(sensor, current) {
+  const sizes = []
+  for (const factor of [1, 0.75, 0.5, 0.375, 0.25]) {
+    const w = Math.round((sensor[0] * factor) / 2) * 2
+    const h = Math.round((sensor[1] * factor) / 2) * 2
+    if (w >= 320 && h >= 240 && !sizes.some((s) => s[0] === w))
+      sizes.push([w, h])
+  }
+  const fits = current && current[0] <= sensor[0] && current[1] <= sensor[1]
+  if (fits && !sizes.some((s) => sizeKey(s) === sizeKey(current)))
+    sizes.push(current)
+  return sizes
+}
+
 function fpsLabel(fps) {
   const value = Number(fps)
   return Number.isFinite(value) && value > 0 ? `${value.toFixed(1)} fps` : "– fps"
@@ -59,6 +77,13 @@ export default function CameraLive(props) {
   const [autoEvBusy, setAutoEvBusy] = createSignal(false)
   const [exposureMs, setExposureMs] = createSignal("")
   const [gainValue, setGainValue] = createSignal("")
+  // Camera settings form: follows the camera until the user edits it.
+  const [cfgSensor, setCfgSensor] = createSignal("")
+  const [cfgStream, setCfgStream] = createSignal("")
+  const [cfgCameraFps, setCfgCameraFps] = createSignal("")
+  const [cfgStreamFps, setCfgStreamFps] = createSignal("")
+  const [cfgDirty, setCfgDirty] = createSignal(false)
+  const [cfgBusy, setCfgBusy] = createSignal(false)
   const [recording, setRecording] = createSignal(false)
   const [recSeconds, setRecSeconds] = createSignal(0)
 
@@ -159,6 +184,12 @@ export default function CameraLive(props) {
     if (!next || next.error) return
     setMetrics(next)
     if (next.zoom != null) setZoom(Number(next.zoom))
+    if (next.camera && !cfgDirty()) {
+      setCfgSensor(sizeKey(next.camera.sensor))
+      setCfgStream(sizeKey(next.camera.stream))
+      setCfgCameraFps(String(next.camera.camera_fps))
+      setCfgStreamFps(String(next.camera.stream_fps_requested))
+    }
   }
 
   async function pollMetrics() {
@@ -253,6 +284,58 @@ export default function CameraLive(props) {
     setExposureMs("")
     setGainValue("")
     void sendExposure(0, 0)
+  }
+
+  const camera = () => metrics()?.camera
+  const modes = () => camera()?.modes ?? []
+  const modeFor = (key) => modes().find((mode) => sizeKey(mode.size) === key)
+
+  function editConfig(setter) {
+    return (event) => {
+      setCfgDirty(true)
+      setter(event.currentTarget.value)
+    }
+  }
+
+  function chooseSensor(event) {
+    // A new sensor mode starts at its full size and at most its top frame rate.
+    const key = event.currentTarget.value
+    setCfgDirty(true)
+    setCfgSensor(key)
+    setCfgStream(key)
+    const mode = modeFor(key)
+    if (mode && Number(cfgCameraFps()) > mode.max_fps)
+      setCfgCameraFps(String(mode.max_fps))
+  }
+
+  async function applyConfig(event) {
+    event.preventDefault()
+    setCfgBusy(true)
+    setMessage("Applying camera settings… (the view may pause for a second)")
+    try {
+      const next = await api("/api/cam/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sensor: parseSize(cfgSensor()),
+          stream: parseSize(cfgStream()),
+          camera_fps: Number(cfgCameraFps()),
+          stream_fps: Number(cfgStreamFps()),
+        }),
+      })
+      setCfgDirty(false)
+      applyMetrics(next)
+      setMessage("Camera settings applied")
+    } catch (error) {
+      setMessage(`Camera settings error: ${error.message}`)
+    } finally {
+      setCfgBusy(false)
+    }
+  }
+
+  function resetConfigForm() {
+    setCfgDirty(false)
+    applyMetrics(metrics())
   }
 
   async function snapshot() {
@@ -463,6 +546,84 @@ export default function CameraLive(props) {
           </Show>
           . Empty = automatic; EV only moves the automatic part.
         </p>
+
+        <Show when={camera()}>
+          <form class={styles.settings} onSubmit={applyConfig}>
+            <span class={styles.small}>Camera settings</span>
+            <label>
+              Sensor mode
+              <select value={cfgSensor()} onChange={chooseSensor}>
+                <For each={modes()}>
+                  {(mode) => (
+                    <option value={sizeKey(mode.size)}>
+                      {mode.size[0]}×{mode.size[1]} · max {mode.max_fps} fps
+                    </option>
+                  )}
+                </For>
+              </select>
+            </label>
+            <label>
+              Stream size
+              <select value={cfgStream()} onChange={editConfig(setCfgStream)}>
+                <For
+                  each={streamSizes(
+                    parseSize(cfgSensor() || sizeKey(camera().sensor)),
+                    camera().stream,
+                  )}
+                >
+                  {(size) => (
+                    <option value={sizeKey(size)}>
+                      {size[0]}×{size[1]}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </label>
+            <label>
+              Camera fps
+              <input
+                type="number"
+                step="0.1"
+                min={camera().min_fps}
+                max={modeFor(cfgSensor())?.max_fps}
+                value={cfgCameraFps()}
+                onInput={editConfig(setCfgCameraFps)}
+              />
+            </label>
+            <label>
+              Stream fps
+              <input
+                type="number"
+                step="0.1"
+                min="0.1"
+                max={cfgCameraFps()}
+                value={cfgStreamFps()}
+                onInput={editConfig(setCfgStreamFps)}
+              />
+            </label>
+            <button type="submit" disabled={cfgBusy()}>
+              Apply
+            </button>
+            <button
+              type="button"
+              disabled={!cfgDirty() || cfgBusy()}
+              onClick={resetConfigForm}
+            >
+              Undo edits
+            </button>
+          </form>
+          <p class={styles.small}>
+            Now: sensor {camera().sensor[0]}×{camera().sensor[1]} at{" "}
+            {camera().camera_fps} fps · stream {camera().stream[0]}×
+            {camera().stream[1]} at {camera().stream_fps} fps
+            <Show when={camera().stream_fps !== camera().stream_fps_requested}>
+              {" "}
+              (every {Math.round(camera().camera_fps / camera().stream_fps)}th
+              camera frame)
+            </Show>
+            . The camera fps also caps the exposure.
+          </p>
+        </Show>
 
         <div class={styles.group} aria-label="Zoom">
           <For each={zoomLevels}>

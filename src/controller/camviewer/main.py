@@ -13,6 +13,8 @@ re-exposes them for the preview page (frontend/src/pages/preview/CameraLive.jsx,
   GET  /api/cam/status       Pi /status plus camera fps and frame size
   POST /api/cam/view         {"zoom", "fx", "fy"} -> Pi /view
   POST /api/cam/exposure     {"exposure_us", "gain"} -> Pi /exposure (0 or absent = automatic)
+  GET  /api/cam/config       Pi /config: sensor mode, stream size, camera and stream fps, modes
+  POST /api/cam/config       {"sensor", "stream", "camera_fps", "stream_fps"} -> Pi /config
   POST /api/cam/auto-ev      step the Pi EV until highlights stop clipping
   POST /save-frame           full-resolution snapshot on the Pi (JPEG + DNG), copied here
   GET  /api/record/status    recording state
@@ -61,6 +63,7 @@ HUB_IDLE_S = 15.0  # close the Pi stream after this long without a viewer
 UPSTREAM_TIMEOUT_S = 15.0  # no byte from the Pi for this long -> reconnect
 STREAM_SNDBUF = 256 * 1024  # bounds what /stream.mjpg can queue towards one client
 STREAM_GIVE_UP_S = 30.0  # end /stream.mjpg after this long without a camera frame
+CONFIG_TIMEOUT_S = 20.0  # a sensor mode change restarts the camera on the Pi
 SNAPSHOT_TIMEOUT_S = 90.0  # full-resolution capture plus DNG transfer over the Pi link
 MJPEG_BOUNDARY = "frame"
 
@@ -358,6 +361,43 @@ def exposure_path(data: Json) -> str:
     return "/exposure?" + urllib.parse.urlencode({"us": exposure_us, "gain": gain})
 
 
+def _size_param(value: Any) -> str:
+    """[w, h] or "WxH" -> "WxH"."""
+    if isinstance(value, str):
+        parts = value.lower().split("x")
+    elif isinstance(value, (list, tuple)):
+        parts = list(value)
+    else:
+        raise ValueError(f"bad size: {value!r}")
+    if len(parts) != 2:
+        raise ValueError(f"bad size: {value!r}")
+    w, h = (int(part) for part in parts)
+    if w <= 0 or h <= 0:
+        raise ValueError(f"bad size: {value!r}")
+    return f"{w}x{h}"
+
+
+def config_path(data: Json) -> str:
+    """Pi /config request for a frontend {"sensor", "stream", "camera_fps", "stream_fps"} body.
+
+    Only the given settings change. The Pi checks them against the sensor modes; a new
+    sensor mode or stream size restarts the camera there (about a second without frames).
+    """
+    params: dict[str, str | float] = {}
+    for key in ("sensor", "stream"):
+        if data.get(key) is not None:
+            params[key] = _size_param(data[key])
+    for key in ("camera_fps", "stream_fps"):
+        if data.get(key) is not None:
+            value = float(data[key])
+            if value <= 0:
+                raise ValueError(f"{key} must be > 0")
+            params[key] = value
+    if not params:
+        raise ValueError("nothing to change")
+    return "/config?" + urllib.parse.urlencode(params)
+
+
 def next_ev(status: Json, ev: float) -> float | None:
     """One Auto-EV step: lower EV when highlights clip, raise it when the image is clearly dark.
 
@@ -604,6 +644,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_json(200, st)
             except Exception as exc:
                 self.send_json(502, {"error": str(exc), **frame_info()})
+        elif path == "/api/cam/config":
+            try:
+                self.send_json(200, pi_get_json("/config"))
+            except Exception as exc:
+                self.send_json(502, {"error": str(exc)})
         elif path == "/api/record/status":
             self.send_json(200, recorder.status())
         elif path == "/healthz":
@@ -634,6 +679,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             try:
                 st = pi_post_json(req_path)
+                st.update(frame_info())
+                self.send_json(200, st)
+            except Exception as exc:
+                self.send_json(502, {"error": str(exc)})
+        elif path == "/api/cam/config":
+            try:
+                req_path = config_path(self.read_json_body())
+            except (ValueError, TypeError) as exc:
+                self.send_json(400, {"error": str(exc)})
+                return
+            try:
+                st = pi_post_json(req_path, timeout=CONFIG_TIMEOUT_S)
                 st.update(frame_info())
                 self.send_json(200, st)
             except Exception as exc:

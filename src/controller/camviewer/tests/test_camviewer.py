@@ -127,6 +127,20 @@ def test_exposure_path():
         cv.exposure_path({"exposure_us": -1})
 
 
+def test_config_path():
+    assert (
+        cv.config_path({"sensor": [2028, 1520], "stream": "1014x760"})
+        == "/config?sensor=2028x1520&stream=1014x760"
+    )
+    assert (
+        cv.config_path({"camera_fps": 10, "stream_fps": 2.5, "sensor": None})
+        == "/config?camera_fps=10.0&stream_fps=2.5"
+    )
+    for bad in ({}, {"camera_fps": 0}, {"stream": [100]}, {"sensor": "axb"}, {"stream": 5}):
+        with pytest.raises((ValueError, TypeError)):
+            cv.config_path(bad)
+
+
 @pytest.mark.parametrize(
     ("status", "ev", "expected"),
     [
@@ -183,6 +197,8 @@ class FakePi(http.server.BaseHTTPRequestHandler):
                 pass
         elif self.path == "/status":
             self.send_body(200, json.dumps(self.status).encode())
+        elif self.path == "/config":
+            self.send_body(200, json.dumps({"sensor": [4056, 3040], "camera_fps": 3.0}).encode())
         elif self.path == "/captures/snap.jpg":
             self.send_body(200, SNAP_JPG, "image/jpeg")
         elif self.path == "/captures/snap.dng":
@@ -280,6 +296,11 @@ def test_view_and_misc(viewer):
     code, _, _ = call(f"{url}/api/cam/exposure", "POST", {"exposure_us": 20000, "gain": 2})
     assert code == 200 and FakePi.posts[-1] == "/exposure?us=20000&gain=2.0"
     assert call(f"{url}/api/cam/exposure", "POST", {"exposure_us": -5})[0] == 400
+    code, _, _ = call(f"{url}/api/cam/config", "POST", {"camera_fps": 10, "stream_fps": 5})
+    assert code == 200 and FakePi.posts[-1] == "/config?camera_fps=10.0&stream_fps=5.0"
+    assert call(f"{url}/api/cam/config", "POST", {})[0] == 400
+    code, _, body = call(f"{url}/api/cam/config")
+    assert code == 200 and json.loads(body)["camera_fps"] == 3.0
     assert call(f"{url}/api/record/status")[0] == 200
     assert call(f"{url}/healthz")[0] == 200
     assert call(f"{url}/nope")[0] == 404

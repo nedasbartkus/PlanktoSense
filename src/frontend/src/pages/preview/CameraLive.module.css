@@ -146,6 +146,30 @@
   min-width: 0;
 }
 
+.settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  align-items: end;
+}
+
+.settings > span {
+  grid-column: 1 / -1;
+}
+
+.settings label {
+  display: grid;
+  gap: 0.2rem;
+  color: #52616b;
+  font-size: 0.78rem;
+}
+
+.settings select,
+.settings input {
+  width: 100%;
+  min-width: 0;
+}
+
 .group {
   display: flex;
   overflow: hidden;
