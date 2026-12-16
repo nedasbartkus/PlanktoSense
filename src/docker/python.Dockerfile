@@ -1,6 +1,7 @@
 # Shared image for every Python service in controller/ (pump, focus, light, bubbler, env-pump,
 # imager, oxygen, ph, salinity, pressure, optical, spectrometer, classifier, recorder).
-# compose.yaml picks the service with `command: python -m <service>.main`.
+# compose.yaml picks the service with `command: python -m <service>.main`. camviewer builds its
+# own tag from this file with EXTRA_APT_PACKAGES=ffmpeg.
 #
 # Multi-arch: the uv base image is published for linux/amd64 and linux/arm64, so the same file
 # builds on laptops and on the Rock 5B (RK3588, arm64). Cross-build on a laptop with:
@@ -53,6 +54,14 @@ COPY contract/ /app/contract/
 COPY default-configs/ /app/default-configs/
 COPY controller/ /app/controller/
 COPY docker/entrypoint.sh /usr/local/bin/planktosense-entrypoint
+
+# Extra apt packages for one service's own image, e.g. ffmpeg for camviewer recordings
+# (compose.yaml). Last, so every layer above stays shared with planktosense/controller.
+ARG EXTRA_APT_PACKAGES=""
+RUN if [ -n "$EXTRA_APT_PACKAGES" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends $EXTRA_APT_PACKAGES \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
 
 ENTRYPOINT ["planktosense-entrypoint"]
 CMD ["python", "-c", "print('set `command: python -m <service>.main` in compose.yaml')"]

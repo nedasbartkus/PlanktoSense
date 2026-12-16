@@ -1,7 +1,7 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import styles from "./CameraLive.module.css"
 
-// Talks to the PlanktoCam viewer server (server.py): an MJPEG proxy of the camera plus
+// Talks to the PlanktoCam viewer (camviewer service, controller/camviewer): an MJPEG proxy of the camera plus
 // /api/cam/*, /api/record/* and /save-frame. The base URL is a same-origin proxy path by
 // default (see docker/proxy.nginx.conf), or a full URL such as http://rock-5b:8080.
 const BASE_KEY = "planktocam.base"

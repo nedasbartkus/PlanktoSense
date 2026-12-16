@@ -65,6 +65,13 @@ services:
     devices:
       - ${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}:${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}
 
+  # Same UV_GROUPS as pump so the build reuses the hardware controller image layers; camviewer
+  # only adds ffmpeg on top. The camera itself is reached over HTTP (PLANKTOCAM_URL).
+  camviewer:
+    build:
+      args:
+        UV_GROUPS: hardware
+
   imager:
     environment: *real
     # devices: # IMX477 on the RK3588 camera pipeline; verify with media-ctl/v4l2-ctl.
