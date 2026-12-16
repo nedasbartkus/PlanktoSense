@@ -50,18 +50,19 @@ ENV UV_HTTP_CONNECT_TIMEOUT=60 \
 RUN uv sync --frozen --no-install-project --no-default-groups \
       $(for g in $UV_GROUPS; do printf -- '--group %s ' "$g"; done)
 
-COPY contract/ /app/contract/
-COPY default-configs/ /app/default-configs/
-COPY controller/ /app/controller/
-COPY docker/entrypoint.sh /usr/local/bin/planktosense-entrypoint
-
 # Extra apt packages for one service's own image, e.g. ffmpeg for camviewer recordings
-# (compose.yaml). Last, so every layer above stays shared with planktosense/controller.
+# (compose.yaml). After the dependency layers so those stay shared with planktosense/controller,
+# before the code so a code change does not reinstall them.
 ARG EXTRA_APT_PACKAGES=""
 RUN if [ -n "$EXTRA_APT_PACKAGES" ]; then \
       apt-get update && apt-get install -y --no-install-recommends $EXTRA_APT_PACKAGES \
       && rm -rf /var/lib/apt/lists/*; \
     fi
+
+COPY contract/ /app/contract/
+COPY default-configs/ /app/default-configs/
+COPY controller/ /app/controller/
+COPY docker/entrypoint.sh /usr/local/bin/planktosense-entrypoint
 
 ENTRYPOINT ["planktosense-entrypoint"]
 CMD ["python", "-c", "print('set `command: python -m <service>.main` in compose.yaml')"]
