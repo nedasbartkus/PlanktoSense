@@ -1002,7 +1002,16 @@ class SegmenterProcess(multiprocessing.Process):
         if segmentationType in ("ML-segmentation", "both"):
             from ML_segmenter import predict
 
-            predict.predict(image_paths)
+            image_id_by_path = {image["path"]: image["image_id"] for image in images}
+            results = predict.predict(image_paths, objects_dir=self.__working_obj_path)
+            for image_path, objects in results.items():
+                rows = [
+                    (*o["bbox"], os.path.relpath(o["path"], self.__data_path)) for o in objects
+                ]
+                planktoscope.segmenter.database.replace_objects(
+                    self.__db_path, image_id_by_path[image_path], rows
+                )
+                logger.info(f"Saved {len(rows)} ML objects for {os.path.basename(image_path)}")
         if segmentationType in ("classic", "both"):
             self._set_classic_process_metadata()
             self._pipe(ecotaxa_export, image_paths)

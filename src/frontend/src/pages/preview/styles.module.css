@@ -175,6 +175,7 @@
   margin-top: 6px;
 }
 
+
 .controlCard {
   box-sizing: border-box;
   overflow: hidden;
@@ -454,20 +455,14 @@
     padding-top: 12px;
   }
 
-  .primaryView :global(.stage) {
-    height: min(60vh, 500px);
-    min-height: 320px;
-  }
 
-  .detailView {
-    height: min(48vh, 410px);
-  }
 
   .controls {
     grid-column: 1;
     grid-row: 2;
     margin-top: 1rem;
   }
+
 
   .pumpCard,
   .focusCard,
@@ -489,14 +484,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .primaryView :global(.stage) {
-    height: min(58vh, 430px);
-    min-height: 270px;
-  }
 
-  .detailView {
-    height: min(52vw, 260px);
-  }
 
   .rangeRow {
     grid-template-columns: 74px minmax(40px, 1fr) 90px 24px;
