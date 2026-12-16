@@ -154,3 +154,36 @@ services:
     environment:
       <<: *real
       AUTOSTART: "1"
+
+  # ESP32-S3 controller board (LED waveforms, AIN, 2x pressure IC, salinity): UART <-> MQTT bridge
+  # (controller/esp32_bridge). Telemetry -> lab/esp32s3/telemetry, plain-text commands
+  # (STOP, POLL, LED_V, WAVE) <- lab/esp32s3/cmd; see docs/services/esp32-bridge.md.
+  # Hardware only, so it lives in this file. Set ESP32_SERIAL_DEVICE to the host device; prefer the
+  # stable /dev/serial/by-id/... link (Docker resolves it when the container is created). The
+  # container sees it as /dev/esp32. It runs as root, so no dialout group is needed.
+  # Live view: `docker compose exec esp32-bridge python -m esp32_bridge.view`.
+  esp32-bridge:
+    build:
+      context: .
+      dockerfile: docker/python.Dockerfile
+      args:
+        UV_GROUPS: hardware # pyserial; same image as pump
+    image: planktosense/controller:dev
+    restart: unless-stopped
+    command: ["python", "-m", "esp32_bridge.main"]
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      ESP32_SERIAL_PORT: /dev/esp32
+      ESP32_BAUDRATE: ${ESP32_BAUDRATE:-115200}
+      ESP32_TOPIC_PREFIX: ${ESP32_TOPIC_PREFIX:-lab/esp32s3}
+      TZ: UTC
+    devices:
+      - ${ESP32_SERIAL_DEVICE:-/dev/ttyACM0}:/dev/esp32
+    stop_grace_period: 5s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

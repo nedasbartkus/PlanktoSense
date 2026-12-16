@@ -21,6 +21,7 @@ PlanktoSense runs each process in its own container: one shared image, `docker/p
 | [spectrometer](./spectrometer.md) | `sensor/spectrometer`, `data/spectrometer/*` | S11639-01 via Red Pitaya (TCP, [protocol](./spectrometer-protocol.md)); full pipeline + chlorophyll on simulator / fake server; real Red Pitaya program is TODO |
 | [classifier](./classifier.md) | `sensor/classifier` | placeholder (RKNN on the NPU) |
 | [recorder](./recorder.md) | `sensor/recorder`, `data/#`, `status/#` | stub (SQLite single writer) |
+| [esp32-bridge](./esp32-bridge.md) | `lab/esp32s3/*` | ESP32-S3 UART <-> MQTT bridge (not a `Service`); hardware compose only |
 
 - **display:** the e-paper display isn't used in PlanktoSense. It was removed in commit 19654a4 and isn't part of the stack. `lib/scope.js` still publishes to the `display` topic, with no subscriber.
 - **[`sensors/main.py`](../../controller/sensors/main.py):** an empty placeholder from earlier planning. Each sensor is now its own service (above). TODO: delete it once the team agrees.
