@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/status.segmenter.images.json",
+  "title": "status/segmenter/images",
+  "type": "object",
+  "required": [
+    "images"
+  ],
+  "properties": {
+    "images": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "image_id",
+          "sample_id",
+          "timestamp",
+          "path_on_disk",
+          "file_type"
+        ],
+        "properties": {
+          "image_id": {
+            "type": "integer"
+          },
+          "sample_id": {
+            "type": "integer"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "path_on_disk": {
+            "type": "string"
+          },
+          "file_type": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "error": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

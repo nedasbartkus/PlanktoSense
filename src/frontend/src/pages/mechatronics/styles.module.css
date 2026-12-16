@@ -1,0 +1,78 @@
+.deviceGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.topic,
+.muted {
+  color: #5c5c5c;
+  font-size: 0.8rem;
+}
+
+.topic {
+  margin-bottom: 0.75rem;
+  font-family: var(--pico-font-family-monospace);
+}
+
+.fieldGrid,
+.rgbFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.65rem;
+}
+
+.rgbFields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.advanced {
+  margin-top: 0.5rem;
+}
+
+.telemetry {
+  margin-top: 0.75rem;
+  border-top: 1px solid #e5e5e5;
+  padding-top: 0.5rem;
+}
+
+.telemetry summary {
+  cursor: pointer;
+  color: #52616b;
+  font-size: 0.8rem;
+}
+
+.telemetry pre,
+.result {
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+
+.pending {
+  color: #8a5a00;
+  font-size: 0.8rem;
+}
+
+.error {
+  color: #b42318;
+  font-size: 0.85rem;
+}
+
+.connected {
+  color: #16794a;
+}
+
+.disconnected {
+  color: #b42318;
+}
+
+.globalMessage {
+  font-weight: 600;
+}
+
+@media (max-width: 520px) {
+  .rgbFields {
+    grid-template-columns: 1fr;
+  }
+}

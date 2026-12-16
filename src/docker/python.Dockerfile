@@ -1,5 +1,5 @@
-# Shared image for every Python service in controller/ (pump, focus, light, bubbler, imager,
-# oxygen, ph, salinity, pressure, optical, spectrometer, classifier, recorder).
+# Shared image for every Python service in controller/ (pump, focus, light, bubbler, env-pump,
+# imager, oxygen, ph, salinity, pressure, optical, spectrometer, classifier, recorder).
 # compose.yaml picks the service with `command: python -m <service>.main`.
 #
 # Multi-arch: the uv base image is published for linux/amd64 and linux/arm64, so the same file
@@ -9,9 +9,9 @@
 # Build context: src/ (needs contract/, common/, analysis/, controller/, default-configs/).
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
-# UV_GROUPS="" -> mock image (no Pi/hardware libraries). compose.hardware.yaml sets "hardware".
-# TODO(rock5b): the "hardware" group still lists Raspberry Pi libraries (picamera2 needs
-# python3-libcamera from the Raspberry Pi apt repo, rpi-gpio does not work on RK3588).
+# UV_GROUPS="" -> mock image. compose.hardware.yaml sets "hardware" for pyserial/periphery.
+# The upstream picamera2 camera path is not a Rock 5B dependency; RK3588 camera integration remains
+# a separate task.
 ARG UV_GROUPS=""
 
 ENV PYTHONUNBUFFERED=1 \

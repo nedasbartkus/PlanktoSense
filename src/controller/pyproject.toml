@@ -40,10 +40,9 @@ dev = [
     "pytest>=8.3,<10",
     "pytest-asyncio>=0.24,<2",
 ]
-# PlanktoSense: hardware-only libraries, split out so `HAL=mock` (laptops, CI, Docker mock
-# image) installs without them. Still installed by default (`uv sync`, upstream `just setup`).
-# TODO(rock5b): picamera2 / rpi-gpio / adafruit-blinka are Raspberry Pi specific; replace with
-# Rock 5B equivalents (libcamera build for RK3588, gpiod, periphery, pyserial for TMC2209 UART).
+# Hardware-only libraries, split out so `HAL=mock` (laptops, CI, Docker mock image) installs
+# without them. Keep this group limited to Linux-independent interfaces used by the Rock HALs;
+# the upstream Raspberry Pi camera/drivers are not valid Rock 5B hardware dependencies.
 hardware = [
     "picamera2>=0.3.31,<0.4",
     "rpi-gpio>=0.7.0,<0.8",
@@ -57,6 +56,8 @@ hardware = [
     "gpiozero>=2.0.1,<3",
     "adafruit-circuitpython-mcp4725>=1.4.18",
     "pidng",
+    "pyserial>=3.5,<4",
+    "python-periphery>=2.4,<3",
     { include-group = "gaudi" },
 ]
 # Gaudi Labs fiber spectrometer kit (USB camera, SPECTROMETER_SOURCE=gaudi): OpenCV for the V4L2
@@ -79,7 +80,6 @@ default-groups = ["dev", "hardware"]
 [tool.uv.sources]
 planktosense-common = { path = "../common", editable = true }
 planktosense-analysis = { path = "../analysis", editable = true }
-pidng = { git = "https://github.com/schoolpost/PiDNG", rev = "84278351ca9b6fa0421aae5e0d02718c4a0be4cc" }
 
 [build-system]
 requires = ["hatchling"]
@@ -120,6 +120,7 @@ extra_checks = true
 exclude = [
   'main.py',
   'display/e-paper',
+  'light/LM36011.py',
 ]
 follow_imports = "silent" # required for exclude
 [[tool.mypy.overrides]]

@@ -43,6 +43,8 @@
 # - segmenter/segment : This topic adresses the segmenter process
 #                       Is a json object with
 #                       {"action":"segment"}
+#                       {"action":"segment","image_ids":[1,2]} segments database images
+#                       {"action":"list_images"} publishes status/segmenter/images
 #                       Receive only
 # - status :    This topics sends feedback to Node-Red
 #               No publication or receive at this level
@@ -64,6 +66,7 @@
 #   - status/segmenter :   Status of the segmentation
 #       - status/segmenter/name
 #       - status/segmenter/object_id
+#       - status/segmenter/images
 #       - status/segmenter/metric
 
 # TODO Evaluate the opportunity of saving the last x received messages in a queue for treatment

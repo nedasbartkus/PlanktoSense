@@ -77,6 +77,43 @@ channels:
     x-subscribers:
     - lib/scope.js
     - imager (_PumpClient waits for Done/Interrupted)
+  actuator_env_pump:
+    address: actuator/env-pump
+    summary: Environmental pump commands.
+    tags:
+    - name: planktosense
+    messages:
+      actuator_env_pump:
+        $ref: '#/components/messages/actuator_env_pump'
+    x-publishers:
+    - new clients
+    x-subscribers:
+    - env-pump
+  status_env_pump:
+    address: status/env-pump
+    summary: Environmental pump state.
+    tags:
+    - name: planktosense
+    messages:
+      status_env_pump:
+        $ref: '#/components/messages/status_env_pump'
+    x-publishers:
+    - env-pump
+    x-subscribers:
+    - new clients
+  health_env_pump:
+    address: health/env-pump
+    summary: Environmental pump liveness. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - env-pump
+    - mosquitto (Last Will)
+    x-subscribers:
+    - compose healthcheck
   health_pump:
     address: health/pump
     summary: Liveness of pump. Retained; broker publishes 'offline' as Last Will.
@@ -319,6 +356,18 @@ channels:
     - segmenter
     x-subscribers:
     - classifier (TODO)
+  status_segmenter_images:
+    address: status/segmenter/images
+    summary: Images in the database that can be segmented, reply to segmenter/segment list_images.
+    tags:
+    - name: planktosense
+    messages:
+      status_segmenter_images:
+        $ref: '#/components/messages/status_segmenter_images'
+    x-publishers:
+    - segmenter
+    x-subscribers:
+    - frontend
   status_segmenter_metric:
     address: status/segmenter/metric
     summary: Metrics of each object found (upstream).
@@ -1070,6 +1119,44 @@ operations:
       mqtt:
         qos: 1
         retain: true
+  env_pump_receive_actuator_env_pump:
+    action: receive
+    channel:
+      $ref: '#/channels/actuator_env_pump'
+    summary: env-pump receives actuator/env-pump
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  env_pump_send_status_env_pump:
+    action: send
+    channel:
+      $ref: '#/channels/status_env_pump'
+    summary: env-pump sends status/env-pump
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  env_pump_send_health_env_pump:
+    action: send
+    channel:
+      $ref: '#/channels/health_env_pump'
+    summary: env-pump sends health/env-pump
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
   focus_receive_actuator_focus:
     action: receive
     channel:
@@ -1211,6 +1298,9 @@ operations:
       mqtt:
         qos: 1
         retain: true
+      mqtt:
+        qos: 1
+        retain: true
   imager_receive_imager_image:
     action: receive
     channel:
@@ -1287,6 +1377,17 @@ operations:
     bindings:
       mqtt:
         qos: 0
+        retain: false
+  segmenter_send_status_segmenter_images:
+    action: send
+    channel:
+      $ref: '#/channels/status_segmenter_images'
+    summary: segmenter sends status/segmenter/images
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
         retain: false
   segmenter_send_status_segmenter_metric:
     action: send
@@ -1992,6 +2093,43 @@ components:
       - name: interrupted
         payload:
           status: Interrupted
+    actuator_env_pump:
+      name: actuator_env_pump
+      title: actuator/env-pump command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/actuator.env-pump.json
+      examples:
+      - name: run
+        payload:
+          action: run
+          direction: cw
+          speed: 1
+      - name: timed-run
+        payload:
+          action: run
+          direction: ccw
+          speed: 0.5
+          duration: 2
+      - name: stop
+        payload:
+          action: stop
+    status_env_pump:
+      name: status_env_pump
+      title: status/env-pump
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.env-pump.json
+      examples:
+      - name: started
+        payload:
+          status: Started
+          direction: cw
+          speed: 1
+          pulse_us: 500
+      - name: done
+        payload:
+          status: Done
     health:
       name: health
       title: health/<name>
@@ -2050,6 +2188,21 @@ components:
       - name: status
         payload:
           action: status
+      - name: flash
+        payload:
+          action: flash
+          red: 1
+          green: 0.25
+          blue: 0
+          duration: 0.1
+      - name: strobe
+        payload:
+          action: strobe
+          red: 0
+          green: 0
+          blue: 1
+          on_sec: 0.1
+          off_sec: 0.1
     actuator_light:
       name: actuator_light
       title: actuator/light command (PlanktoSense alias of `light`)
@@ -2061,6 +2214,20 @@ components:
         payload:
           action: 'on'
           value: 1
+      - name: set-rgb
+        payload:
+          action: set-rgb
+          red: 1
+          green: 0
+          blue: 0.25
+      - name: flash
+        payload:
+          action: flash
+          duration: 0.1
+      - name: strobe
+        payload:
+          action: strobe
+          cycles: 5
     status_light:
       name: status_light
       title: status/light (upstream)
@@ -2072,10 +2239,13 @@ components:
         payload:
           status: 'On'
           value: 0.5
+          mode: constant
       - name: 'off'
         payload:
           status: 'Off'
           value: 0
+          rgb: [0, 0, 0]
+          mode: "off"
     led_operating_time:
       name: led_operating_time
       title: led-operating-time (upstream, light -> backend)
@@ -2098,6 +2268,11 @@ components:
         payload:
           action: 'on'
           value: 0.4
+      - name: reverse
+        payload:
+          action: 'on'
+          value: 0.4
+          direction: BACKWARD
       - name: 'off'
         payload:
           action: 'off'
@@ -2112,6 +2287,10 @@ components:
         payload:
           status: 'On'
           value: 0.4
+          direction: FORWARD
+        payload:
+          status: 'Off'
+          speed: 0
     imager_image:
       name: imager_image
       title: imager/image command (upstream)
@@ -2221,6 +2400,21 @@ components:
       - name: object
         payload:
           object_id: '42'
+    status_segmenter_images:
+      name: status_segmenter_images
+      title: status/segmenter/images
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.segmenter.images.json
+      examples:
+      - name: images
+        payload:
+          images:
+          - image_id: 1
+            sample_id: 1
+            timestamp: '2026-01-01T12:00:00Z'
+            path_on_disk: img/sample_1/00001.jpg
+            file_type: jpg
     status_segmenter_metric:
       name: status_segmenter_metric
       title: status/segmenter/metric (upstream)

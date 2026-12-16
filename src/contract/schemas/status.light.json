@@ -2,5 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://planktosense.local/schemas/status.light.json",
   "title": "status/light (upstream)",
-  "$ref": "_defs.json#/$defs/legacyOnOffStatus"
+  "allOf": [
+    {"$ref": "_defs.json#/$defs/legacyOnOffStatus"},
+    {
+      "type": "object",
+      "properties": {
+        "mode": {"enum": ["off", "constant", "flash", "strobe"]}
+      }
+    }
+  ]
 }

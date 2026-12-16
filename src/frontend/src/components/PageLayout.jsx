@@ -6,6 +6,7 @@ const links = [
   ["/", "Home"],
   ["/dashboard", "Dashboard"],
   ["/preview", "Preview"],
+  ["/segmentation", "Segmentation"],
   ["/spectrometer", "Spectrometer"],
   ["/data", "Data"],
   ["/calibration", "Calibration"],
@@ -15,6 +16,7 @@ const links = [
   ["/bookmarks", "Bookmarks"],
   ["/factory", "Factory"],
   ["/developer-mode", "Developer mode"],
+  ["/mechatronics", "Mechatronics"],
 ]
 
 export default function PageLayout(props) {

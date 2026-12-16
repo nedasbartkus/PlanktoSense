@@ -37,6 +37,32 @@ just dev
 
 `value` is a float >= `0` <= `1` that will adjust the led intensity. The default is `1`.
 
+To set the RGB channels separately:
+
+**payload:**
+```json
+{
+  "action": "set-rgb",
+  "red": 1,
+  "green": 0.5,
+  "blue": 0
+}
+```
+
+Each channel is between `0` and `1`. The scalar `on` action remains supported and applies the same
+brightness to all channels.
+
+### Flash and strobe
+
+The `flash` action turns on the selected RGB color for one pulse, then turns it off. It accepts an
+optional `duration` in seconds (default `0.1`) and optional `red`, `green`, and `blue` values. If
+the color is omitted, the most recently selected color is used (white at startup).
+
+The `strobe` action repeats on/off pulses until `off` or another light action is received. It
+accepts `on_sec` and `off_sec` (both default `0.1`) and optional `duration` or `cycles` to stop
+automatically. `duration` and `cycles` cannot be combined. Both actions may also set the RGB
+values. Strobe timing uses software timers and is not synchronized to camera exposure.
+
 ### Turn the led off:
 
 **topic** `light`

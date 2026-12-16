@@ -178,13 +178,9 @@ export default function Preview() {
               <span>1</span> Preview
             </button>
             <span class={styles.stepLine} />
-            <button type="button" disabled>
-              <span>2</span> Metadata
-            </button>
-            <span class={styles.stepLine} />
-            <button type="button" disabled>
-              <span>3</span> Acquisition
-            </button>
+            <a class={styles.nextStep} href="/segmentation">
+              <span>2</span> Segmentation
+            </a>
           </nav>
 
           <section class={styles.imageWorkspace} aria-label="Camera preview">

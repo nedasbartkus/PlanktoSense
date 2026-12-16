@@ -106,3 +106,6 @@ just dev
 ```
 
 The status will be automatically published to new subscribers.
+
+On the Rock 5B the real HAL sends time-based velocity commands to the configured TMC2209 UART
+address. It is open-loop, so recalibrate `pump_steps_per_ml` for the installed pump head.

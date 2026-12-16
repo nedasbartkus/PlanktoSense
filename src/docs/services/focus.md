@@ -15,11 +15,11 @@ The focus stage runs on `planktosense_common.Service`, with its hardware behind 
 | Class | Selected by | What it is |
 |---|---|---|
 | `MockFocus` | `HAL=mock` | simulates the move duration |
-| `RealFocus` | `HAL=real` | stub for a TMC2209 over UART |
+| `RealFocus` | `HAL=real` | timed VACTUAL moves through the addressed TMC2209 UART driver |
 | `Tmc5160Focus` | not selectable | the upstream SPI driver, moved here unchanged as reference |
 
-Limits are kept from upstream: distance ≤ 45 mm, and speed is clamped to `focus_max_speed`.
+`focus_steps_per_mm` is full steps per millimetre. MRES=4 applies 16 microsteps per full step, so 40 full steps/mm gives 640 microsteps/mm. The driver uses IRUN=5 and IHOLD=2, matching the manual test. Requested distance is converted to VACTUAL using the calibrated steps/mm and the estimated duration `distance / speed`; this remains open-loop and does not measure actual travel.
 
-TODO(focus):
-- [ ] TMC2209 UART driver. Can it share the UART with the pump through TMC2209 address pins?
-- [ ] Confirm the PlanktoSense optics still use a motorised focus stage.
+Limits are kept from upstream: each requested distance is ≤ 45 mm, and speed is clamped to `focus_max_speed`. `FOCUS_TMC2209_ADDRESS` must identify the wired driver.
+
+**Safety limitation:** the schematic has no STEP/DIR, home switch, or limit switch. Real focus therefore performs relative timed moves without knowing the stage's absolute position; mechanical homing and external travel stops are required, and software distance limits alone do not prevent a collision.

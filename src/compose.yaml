@@ -73,6 +73,11 @@ services:
     command: ["python", "-m", "bubbler.main"]
     healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "bubbler"] }
 
+  env-pump:
+    <<: *python-service
+    command: ["python", "-m", "env_pump.main"]
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "env-pump"] }
+
   imager:
     <<: *python-service
     command: ["python", "-m", "imager.main"]
