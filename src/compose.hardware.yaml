@@ -118,6 +118,9 @@ services:
       # WAVELENGTH_CALIBRATION: /data/config/wavelength_calibration.json  # TODO(spectrometer-hw)
       # CHLOROPHYLL_CALIBRATION: /data/config/chl_fluorescence.json       # TODO(chlorophyll-cal)
 
+    # Fallback: the Gaudi Labs fiber kit (USB camera) instead of the Red Pitaya. Add
+    # -f compose.gaudi.yaml (`just up-gaudi`); it overrides this service. Untested on the Rock.
+
   classifier:
     environment: *real
     # devices:

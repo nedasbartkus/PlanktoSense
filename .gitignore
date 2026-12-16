@@ -25,3 +25,6 @@ ML-training/classification
 runs/
 models/
 ml-out/
+
+# Gaudi test results copied from the Rock
+results-rock/

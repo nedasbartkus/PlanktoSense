@@ -9,6 +9,9 @@
 * Environment variables override single values (see ``ENV_VARS`` and
   docs/services/spectrometer.md).
 * ``set-configuration`` changes apply at runtime only (not persisted).
+* Gaudi Labs source only (``SPECTROMETER_SOURCE=gaudi``): ``store-settings`` writes the
+  ``[gaudi]`` section to ``gaudi.settings_file``; that file is loaded after the TOML file and
+  before the environment variables. ``reset-settings`` deletes it.
 """
 
 import os
@@ -105,6 +108,132 @@ class CalibrationConfig:
     chlorophyll: tuple[str, ...] = ()
 
 
+GAUDI_CHANNELS = ("Y", "gray", "R", "G", "B", "sum")
+GAUDI_ORIENTATIONS = ("blue_left", "blue_right")
+
+
+def parse_span(value: Any, name: str) -> tuple[int, int]:
+    """``"350:376"``, ``[350, 376]`` or ``(350, 376)`` -> ``(350, 376)`` (end exclusive)."""
+    if isinstance(value, str):
+        parts: list[Any] = value.split(":")
+    else:
+        parts = list(value)
+    try:
+        a, b = (int(x) for x in parts)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be start:end, got {value!r}") from None
+    if not 0 <= a < b:
+        raise ValueError(f"{name} must satisfy 0 <= start < end, got {a}:{b}")
+    return a, b
+
+
+@dataclass(frozen=True)
+class GaudiConfig:
+    """Gaudi Labs fiber spectrometer kit (USB camera). Defaults measured with gaudi_tests."""
+
+    #: Always the /dev/v4l/by-id path (on the Rock /dev/video0 is rk_hdmirx).
+    device: str = "/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0"
+    #: Rows of the spectrum band, end exclusive; summed to one line per frame.
+    rows: tuple[int, int] = (350, 376)
+    #: Which plane is summed: Y (raw YUYV luma), gray, R, G, B or sum.
+    channel: str = "Y"
+    #: Where the short-wavelength end is in the camera image; the line is flipped so that
+    #: pixel index 0 is always the blue end.
+    orientation: str = "blue_left"
+    #: Columns (after the flip) that hold the spectrum: used for the plot, the CSV export and
+    #: the saturation check. The stored line always has the full sensor width.
+    extent: tuple[int, int] = (304, 1046)
+    #: Locked camera controls (``camera_settings.json`` of ``gaudi_tests controls``);
+    #: empty = the shipped default-configs/gaudi_camera_settings.json.
+    camera_settings: str = ""
+    #: A ``recording.npz`` of ``gaudi_tests record`` to play instead of opening the camera.
+    replay: str = ""
+    integration_time_us: int = 50_000
+    n_average: int = 16
+    settle_frames: int = 3
+    #: Stale frames dropped after an exposure change (``gaudi_tests settle``).
+    flush_frames: int = 2
+    #: EMA factor of the live preview only (0 = off, at most 0.9). Never used for captures.
+    live_filter: float = 0.0
+    live_interval_s: float = 0.25
+    frame_interval_s: float = 0.5
+    #: Rows shown above and below the band in the live camera view.
+    frame_margin_rows: int = 50
+    #: The live stream stops this long after the last ``start-live`` (abandoned browser tab).
+    live_timeout_s: float = 15.0
+    settings_file: str = "/data/config/spectrometer.gaudi.toml"
+    calibration_dir: str = "/data/config/calibration"
+
+    def __post_init__(self) -> None:
+        if self.channel not in GAUDI_CHANNELS:
+            raise ValueError(f"gaudi channel must be one of {GAUDI_CHANNELS}, got {self.channel!r}")
+        if self.orientation not in GAUDI_ORIENTATIONS:
+            raise ValueError(f"gaudi orientation must be one of {GAUDI_ORIENTATIONS}")
+        parse_span(self.rows, "gaudi rows")
+        parse_span(self.extent, "gaudi extent")
+        n_rows = self.rows[1] - self.rows[0]
+        if 255 * n_rows * (3 if self.channel == "sum" else 1) > 65535:
+            raise ValueError(f"gaudi rows: {n_rows} summed rows do not fit in 16 bits")
+        if self.extent[1] - self.extent[0] < 2:
+            raise ValueError("gaudi extent must span at least 2 columns")
+        if self.integration_time_us < 1:
+            raise ValueError("gaudi integration_time_us must be >= 1")
+        if self.n_average < 1:
+            raise ValueError("gaudi n_average must be >= 1")
+        if self.settle_frames < 0 or self.flush_frames < 0:
+            raise ValueError("gaudi settle_frames / flush_frames must be >= 0")
+        if not 0.0 <= self.live_filter <= 0.9:
+            raise ValueError("gaudi live_filter must be between 0 and 0.9")
+        if self.live_interval_s <= 0 or self.frame_interval_s <= 0 or self.live_timeout_s <= 0:
+            raise ValueError("gaudi intervals must be > 0")
+        if self.frame_margin_rows < 0:
+            raise ValueError("gaudi frame_margin_rows must be >= 0")
+
+    @property
+    def n_rows(self) -> int:
+        return self.rows[1] - self.rows[0]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "device": self.device,
+            "rows": list(self.rows),
+            "channel": self.channel,
+            "orientation": self.orientation,
+            "extent": list(self.extent),
+            "camera_settings": self.camera_settings,
+            "replay": self.replay,
+            "integration_time_us": self.integration_time_us,
+            "n_average": self.n_average,
+            "settle_frames": self.settle_frames,
+            "flush_frames": self.flush_frames,
+            "live_filter": self.live_filter,
+            "live_interval_s": self.live_interval_s,
+            "frame_interval_s": self.frame_interval_s,
+            "frame_margin_rows": self.frame_margin_rows,
+            "live_timeout_s": self.live_timeout_s,
+            "settings_file": self.settings_file,
+            "calibration_dir": self.calibration_dir,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any], base: "GaudiConfig | None" = None) -> "GaudiConfig":
+        base = base or cls()
+        known = set(base.to_dict())
+        _check_keys("gaudi", data, known)
+        values: dict[str, Any] = dict(data)
+        for key in ("rows", "extent"):
+            if key in values:
+                values[key] = parse_span(values[key], f"gaudi {key}")
+        for key in ("integration_time_us", "n_average", "settle_frames", "flush_frames",
+                    "frame_margin_rows"):  # fmt: skip
+            if key in values:
+                values[key] = int(values[key])
+        for key in ("live_filter", "live_interval_s", "frame_interval_s", "live_timeout_s"):
+            if key in values:
+                values[key] = float(values[key])
+        return replace(base, **values)
+
+
 @dataclass(frozen=True)
 class SpectrometerConfig:
     integration_time_us: int = 10_000
@@ -124,6 +253,7 @@ class SpectrometerConfig:
     storage: StorageConfig = field(default_factory=StorageConfig)
     publish: PublishConfig = field(default_factory=PublishConfig)
     calibration: CalibrationConfig = field(default_factory=CalibrationConfig)
+    gaudi: GaudiConfig = field(default_factory=GaudiConfig)
 
     def __post_init__(self) -> None:
         if self.method not in METHODS:
@@ -229,6 +359,7 @@ class SpectrometerConfig:
             "stats_interval": self.publish.stats_interval_s,
             "wavelength_calibration": self.calibration.wavelength,
             "chlorophyll_calibrations": list(self.calibration.chlorophyll),
+            "gaudi": self.gaudi.to_dict(),
         }
 
 
@@ -246,6 +377,7 @@ SECTIONS = {
     "retention",
     "publish",
     "calibration",
+    "gaudi",
 }
 
 
@@ -356,6 +488,8 @@ def from_toml_dict(
                 chlorophyll=tuple(cal.get("chlorophyll", cfg.calibration.chlorophyll)),
             ),
         )
+    if gaudi := data.get("gaudi"):
+        cfg = replace(cfg, gaudi=GaudiConfig.from_dict(gaudi, cfg.gaudi))
     return replace(cfg)
 
 
@@ -381,6 +515,17 @@ ENV_VARS: dict[str, tuple[str, str]] = {
     "STATS_INTERVAL": ("publish", "stats_interval_s"),
     "WAVELENGTH_CALIBRATION": ("calibration", "wavelength"),
     "CHLOROPHYLL_CALIBRATION": ("calibration", "chlorophyll"),
+    "GAUDI_DEVICE": ("gaudi", "device"),
+    "GAUDI_ROWS": ("gaudi", "rows"),
+    "GAUDI_CHANNELS": ("gaudi", "channel"),
+    "GAUDI_ORIENTATION": ("gaudi", "orientation"),
+    "GAUDI_EXTENT": ("gaudi", "extent"),
+    "GAUDI_CAMERA_SETTINGS": ("gaudi", "camera_settings"),
+    "GAUDI_REPLAY": ("gaudi", "replay"),
+    "GAUDI_INTEGRATION_TIME_US": ("gaudi", "integration_time_us"),
+    "GAUDI_N_AVERAGE": ("gaudi", "n_average"),
+    "GAUDI_SETTINGS_FILE": ("gaudi", "settings_file"),
+    "GAUDI_CALIBRATION_DIR": ("gaudi", "calibration_dir"),
 }
 _INT_KEYS = {
     "integration_time_us",
@@ -413,6 +558,11 @@ def env_overrides(env: Mapping[str, str]) -> dict[str, dict[str, Any]]:
     if "SPECTRA_DIR" not in env and env.get("PLANKTOSENSE_DATA_PATH"):
         spectra = os.path.join(env["PLANKTOSENSE_DATA_PATH"], "spectra")
         out.setdefault("storage", {}).setdefault("spectra_dir", spectra)
+    if env.get("PLANKTOSENSE_DATA_PATH"):
+        config_dir = os.path.join(env["PLANKTOSENSE_DATA_PATH"], "config")
+        gaudi = out.setdefault("gaudi", {})
+        gaudi.setdefault("settings_file", os.path.join(config_dir, "spectrometer.gaudi.toml"))
+        gaudi.setdefault("calibration_dir", os.path.join(config_dir, "calibration"))
     return out
 
 
@@ -427,8 +577,11 @@ def default_config_file() -> Path | None:
 
 
 def load_config(
-    path: str | Path | None = None, env: Mapping[str, str] | None = None
+    path: str | Path | None = None,
+    env: Mapping[str, str] | None = None,
+    stored: bool = True,
 ) -> SpectrometerConfig:
+    """Defaults < TOML file < stored Gaudi settings (``stored``) < environment."""
     env = os.environ if env is None else env
     cfg = SpectrometerConfig()
     file = path or env.get("SPECTROMETER_CONFIG", "").strip()
@@ -436,6 +589,16 @@ def load_config(
         with open(file, "rb") as f:
             cfg = from_toml_dict(tomllib.load(f), cfg)
     overrides = env_overrides(env)
+    if stored and env.get("SPECTROMETER_SOURCE", "").strip().lower() == "gaudi":
+        # Settings stored from the UI (store-settings): above the TOML file, below the env.
+        # Where they are is itself configurable, so resolve the path first.
+        located = (
+            from_toml_dict({"gaudi": overrides["gaudi"]}, cfg) if "gaudi" in overrides else cfg
+        )
+        settings_file = Path(located.gaudi.settings_file)
+        if settings_file.is_file():
+            with open(settings_file, "rb") as f:
+                cfg = from_toml_dict(tomllib.load(f), cfg)
     if overrides:
         cfg = from_toml_dict(overrides, cfg)
     return cfg

@@ -8,3 +8,20 @@ dev:
 # Fake Red Pitaya server: `just fake -- --faults drop=0.01`
 fake *args:
     cd .. && uv run --no-default-groups python -m spectrometer.fake_redpitaya --host 127.0.0.1 {{ args }}
+
+# Gaudi Labs USB camera kit (needs v4l2-ctl). Data, stored settings and calibrations go to
+# ../../data (the folder Compose mounts as /data). `just gaudi` or `GAUDI_REPLAY=x.npz just gaudi`
+gaudi:
+    cd .. && data=${PLANKTOSENSE_DATA_PATH:-$PWD/../data} && mkdir -p "$data" && \
+        MQTT_HOST=${MQTT_HOST:-localhost} SPECTROMETER_SOURCE=gaudi SPECTROMETER_LIGHT_CONTROL=0 \
+        PLANKTOSENSE_DATA_PATH="$data" VALIDATE_OUTGOING=${VALIDATE_OUTGOING:-1} \
+        uv run --no-default-groups --group gaudi python -m spectrometer.main
+
+# Same service without a camera: plays the synthetic recording used by the tests
+gaudi-replay:
+    cd .. && data=${PLANKTOSENSE_DATA_PATH:-/tmp/planktosense-gaudi-replay} && mkdir -p "$data" && \
+        MQTT_HOST=${MQTT_HOST:-localhost} SPECTROMETER_SOURCE=gaudi SPECTROMETER_LIGHT_CONTROL=0 \
+        GAUDI_REPLAY=${GAUDI_REPLAY:-spectrometer/tests/fixtures/gaudi_synthetic.npz} \
+        GAUDI_ROWS=${GAUDI_ROWS:-40:52} GAUDI_EXTENT=${GAUDI_EXTENT:-30:290} \
+        PLANKTOSENSE_DATA_PATH="$data" VALIDATE_OUTGOING=1 \
+        uv run --no-default-groups python -m spectrometer.main

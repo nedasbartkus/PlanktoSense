@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.spectrometer.live.json",
+  "title": "data/spectrometer/live",
+  "description": "Gaudi Labs source only: the live spectrum line at full sensor resolution (band rows summed, EMA-filtered), while a live preview is requested (start-live). Never stored. Index = pixel (0 = blue end).",
+  "allOf": [
+    {
+      "$ref": "_defs.json#/$defs/dataEnvelope"
+    }
+  ],
+  "properties": {
+    "values": {
+      "type": "object",
+      "required": [
+        "counts",
+        "frame_counter",
+        "integration_time_us",
+        "full_scale",
+        "max_pixel",
+        "saturated",
+        "rows",
+        "extent"
+      ],
+      "properties": {
+        "counts": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2048,
+          "description": "Summed raw counts per pixel; full scale = full_scale."
+        },
+        "frame_counter": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "integration_time_us": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "full_scale": {
+          "type": "integer",
+          "description": "255 x summed rows (x 3 for channel sum)."
+        },
+        "pixel_saturation_level": {
+          "type": "integer",
+          "description": "Raw pixel value counted as saturated (235 for Y, else 255)."
+        },
+        "max_pixel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Brightest raw pixel inside rows x extent."
+        },
+        "saturated_pixels": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "saturated_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "saturated": {
+          "type": "boolean",
+          "description": "A raw pixel is clipped: the sum is not trustworthy."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "extent": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "filter": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.9
+        },
+        "measuring": {
+          "type": "boolean",
+          "description": "A capture is running on the same camera stream."
+        },
+        "wavelength_cal_version": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
