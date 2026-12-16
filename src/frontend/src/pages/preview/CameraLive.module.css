@@ -127,6 +127,25 @@
   gap: 0.5rem;
 }
 
+.exposure {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto auto;
+  gap: 0.4rem;
+  align-items: end;
+}
+
+.exposure label {
+  display: grid;
+  gap: 0.2rem;
+  color: #52616b;
+  font-size: 0.78rem;
+}
+
+.exposure input {
+  width: 100%;
+  min-width: 0;
+}
+
 .group {
   display: flex;
   overflow: hidden;

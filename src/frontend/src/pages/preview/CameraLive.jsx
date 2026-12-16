@@ -28,6 +28,16 @@ function formatExposure(us) {
     : `1/${Math.round(1 / seconds)} s`
 }
 
+// "50.0 ms, gain 4.0×" for the manual parts of the exposure; "" when all automatic.
+function manualLabel(status) {
+  const parts = []
+  if (Number(status?.exposure_set_us) > 0)
+    parts.push(`${(Number(status.exposure_set_us) / 1000).toFixed(1)} ms`)
+  if (Number(status?.gain_set) > 0)
+    parts.push(`gain ${Number(status.gain_set).toFixed(1)}×`)
+  return parts.join(", ")
+}
+
 function fpsLabel(fps) {
   const value = Number(fps)
   return Number.isFinite(value) && value > 0 ? `${value.toFixed(1)} fps` : "– fps"
@@ -47,6 +57,8 @@ export default function CameraLive(props) {
   const [zoom, setZoom] = createSignal(1)
   const [message, setMessage] = createSignal("Ready.")
   const [autoEvBusy, setAutoEvBusy] = createSignal(false)
+  const [exposureMs, setExposureMs] = createSignal("")
+  const [gainValue, setGainValue] = createSignal("")
   const [recording, setRecording] = createSignal(false)
   const [recSeconds, setRecSeconds] = createSignal(0)
 
@@ -206,6 +218,41 @@ export default function CameraLive(props) {
     } finally {
       setAutoEvBusy(false)
     }
+  }
+
+  async function sendExposure(exposureUs, gain) {
+    // 0 = automatic. The Pi caps the exposure at the frame time, so the frame rate stays.
+    try {
+      const next = await api("/api/cam/exposure", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ exposure_us: exposureUs, gain }),
+      })
+      applyMetrics(next)
+      setMessage(
+        exposureUs || gain
+          ? `Exposure set: ${manualLabel(next) || "automatic"}`
+          : "Exposure and gain back to automatic",
+      )
+    } catch (error) {
+      setMessage(`Exposure error: ${error.message}`)
+    }
+  }
+
+  function applyExposure(event) {
+    event.preventDefault()
+    const ms = Number(exposureMs())
+    const gain = Number(gainValue())
+    void sendExposure(
+      Number.isFinite(ms) && ms > 0 ? Math.round(ms * 1000) : 0,
+      Number.isFinite(gain) && gain > 0 ? gain : 0,
+    )
+  }
+
+  function autoExposure() {
+    setExposureMs("")
+    setGainValue("")
+    void sendExposure(0, 0)
   }
 
   async function snapshot() {
@@ -370,6 +417,51 @@ export default function CameraLive(props) {
             {" "}
             · gain {Number(metrics().gain).toFixed(1)}×
           </Show>
+        </p>
+
+        <form class={styles.exposure} onSubmit={applyExposure}>
+          <label>
+            Exposure (ms)
+            <input
+              type="number"
+              min="0.1"
+              step="0.1"
+              max={
+                metrics()?.exposure_max_us
+                  ? metrics().exposure_max_us / 1000
+                  : undefined
+              }
+              placeholder="auto"
+              value={exposureMs()}
+              onInput={(event) => setExposureMs(event.currentTarget.value)}
+            />
+          </label>
+          <label>
+            Gain (×)
+            <input
+              type="number"
+              min="1"
+              step="0.1"
+              placeholder="auto"
+              value={gainValue()}
+              onInput={(event) => setGainValue(event.currentTarget.value)}
+            />
+          </label>
+          <button type="submit">Set</button>
+          <button type="button" onClick={autoExposure}>
+            Auto
+          </button>
+        </form>
+        <p class={styles.small}>
+          {manualLabel(metrics())
+            ? `Manual: ${manualLabel(metrics())}`
+            : "Automatic exposure"}
+          <Show when={metrics()?.exposure_max_us}>
+            {" "}
+            · max {Math.round(metrics().exposure_max_us / 1000)} ms at this
+            frame rate
+          </Show>
+          . Empty = automatic; EV only moves the automatic part.
         </p>
 
         <div class={styles.group} aria-label="Zoom">

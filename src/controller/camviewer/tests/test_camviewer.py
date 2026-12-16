@@ -119,6 +119,14 @@ def test_view_path():
     assert cv.view_path({"zoom": 2, "fx": 0.25, "fy": 0.5}) == "/view?zoom=2&fx=0.25&fy=0.5"
 
 
+def test_exposure_path():
+    assert cv.exposure_path({}) == "/exposure?us=0&gain=0.0"
+    assert cv.exposure_path({"exposure_us": 50000, "gain": 4}) == "/exposure?us=50000&gain=4.0"
+    assert cv.exposure_path({"exposure_us": None, "gain": 2.5}) == "/exposure?us=0&gain=2.5"
+    with pytest.raises(ValueError):
+        cv.exposure_path({"exposure_us": -1})
+
+
 @pytest.mark.parametrize(
     ("status", "ev", "expected"),
     [
@@ -269,6 +277,9 @@ def test_view_and_misc(viewer):
     code, _, body = call(f"{url}/api/cam/view", "POST", {"zoom": 2, "fx": 0.5, "fy": 0.5})
     assert code == 200 and json.loads(body)["zoom"] == 2
     assert FakePi.posts == ["/view?zoom=2&fx=0.5&fy=0.5"]
+    code, _, _ = call(f"{url}/api/cam/exposure", "POST", {"exposure_us": 20000, "gain": 2})
+    assert code == 200 and FakePi.posts[-1] == "/exposure?us=20000&gain=2.0"
+    assert call(f"{url}/api/cam/exposure", "POST", {"exposure_us": -5})[0] == 400
     assert call(f"{url}/api/record/status")[0] == 200
     assert call(f"{url}/healthz")[0] == 200
     assert call(f"{url}/nope")[0] == 404
