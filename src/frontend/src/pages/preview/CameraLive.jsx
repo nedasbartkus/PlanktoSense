@@ -421,290 +421,400 @@ export default function CameraLive(props) {
   const sizeLabel = () =>
     frameSize() ? `${frameSize().width}×${frameSize().height}` : ""
 
+  const stateLabel = () =>
+    state() === "live"
+      ? "Live"
+      : state() === "error"
+        ? "Offline"
+        : "Connecting…"
+  const recClock = () => {
+    const s = recSeconds()
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+  }
+
   return (
     <>
-      <div class={styles.primaryView}>
+      <section class={styles.viewer} aria-label="Live camera">
         <div class={styles.stage} ref={stage}>
-          <Show when={frameSrc()}>
+          <Show
+            when={frameSrc()}
+            fallback={
+              <div class={styles.placeholder}>
+                <Icon name="camera" />
+                <span>
+                  {state() === "error"
+                    ? "Camera stream unreachable"
+                    : "Waiting for the first frame…"}
+                </span>
+                <Show when={state() === "error"}>
+                  <small>Retrying every 1.5 s · viewer at {base()}</small>
+                </Show>
+              </div>
+            }
+          >
             <img
               ref={image}
               class={styles.stream}
+              classList={{ [styles.zoomed]: zoom() > 1 }}
               src={frameSrc()}
               alt="PlanktoCam live view"
               onClick={clickZoom}
             />
           </Show>
-          <div class={styles.badges}>
+
+          <div class={styles.hud}>
             <span
+              class={styles.chip}
               classList={{
-                [styles.dot]: true,
-                [styles.live]: state() === "live",
-                [styles.err]: state() === "error",
+                [styles.chipLive]: state() === "live",
+                [styles.chipErr]: state() === "error",
               }}
-            />
-            <span>
-              {state() === "live"
-                ? "Live"
-                : state() === "error"
-                  ? "Stream offline / unreachable"
-                  : "Connecting…"}
+            >
+              <span class={styles.dot} />
+              {stateLabel()}
             </span>
             <span
-              class={styles.fps}
+              class={styles.chip}
               title={`Shown in this browser; the camera sends ${fpsLabel(cameraFps())}`}
             >
               {state() === "live" ? fpsLabel(shownFps()) : "– fps"}
             </span>
             <Show when={state() === "live" && sizeLabel()}>
-              <span class={styles.fps}>{sizeLabel()}</span>
+              <span class={styles.chip}>{sizeLabel()}</span>
+            </Show>
+            <Show when={zoom() > 1}>
+              <span class={styles.chip}>{zoom()}×</span>
             </Show>
           </div>
+
+          <Show when={recording()}>
+            <span class={styles.recBadge} role="status">
+              <span class={styles.recDot} />
+              REC {recClock()}
+            </span>
+          </Show>
+
           <Show when={props.status}>
             <p class={styles.deviceStatus} role="status">
               {props.status}
             </p>
           </Show>
         </div>
-      </div>
 
-      <section class={styles.panel} aria-label="Camera controls">
-        <h2>Camera</h2>
-
-        <div class={styles.metrics}>
-          <div>
-            <span class={styles.small}>Sharpness</span>
-            <strong class={styles.bigNumber}>{sharpness().toFixed(1)}</strong>
-          </div>
-          <div class={styles.metricsRight}>
-            <span class={styles.small}>
-              Peak: <b>{peak().toFixed(1)}</b>
-            </span>
-            <span
-              class={styles.small}
-              classList={{ [styles.warn]: clipped() > 1 }}
-            >
-              Clipped: {clipped().toFixed(1)}%
-            </span>
-          </div>
-        </div>
-        <div class={styles.bar}>
-          <div
-            style={{ width: `${ratio() * 100}%` }}
-            classList={{ [styles.barOk]: peak() > 0 && ratio() >= 0.97 }}
-          />
-        </div>
-        <p class={styles.small}>
-          Zoom {metrics()?.zoom ?? 1}× · EV {metrics()?.ev ?? 0} ·{" "}
-          {formatExposure(metrics()?.exposure_us)}
-          <Show when={metrics()?.gain != null}>
-            {" "}
-            · gain {Number(metrics().gain).toFixed(1)}×
-          </Show>
-        </p>
-
-        <form class={styles.exposure} onSubmit={applyExposure}>
-          <label>
-            Exposure (ms)
-            <input
-              type="number"
-              min="0.1"
-              step="0.1"
-              max={
-                metrics()?.exposure_max_us
-                  ? metrics().exposure_max_us / 1000
-                  : undefined
-              }
-              placeholder="auto"
-              value={exposureMs()}
-              onInput={(event) => setExposureMs(event.currentTarget.value)}
-            />
-          </label>
-          <label>
-            Gain (×)
-            <input
-              type="number"
-              min="1"
-              step="0.1"
-              placeholder="auto"
-              value={gainValue()}
-              onInput={(event) => setGainValue(event.currentTarget.value)}
-            />
-          </label>
-          <button type="submit">Set</button>
-          <button type="button" onClick={autoExposure}>
-            Auto
-          </button>
-        </form>
-        <p class={styles.small}>
-          {manualLabel(metrics())
-            ? `Manual: ${manualLabel(metrics())}`
-            : "Automatic exposure"}
-          <Show when={metrics()?.exposure_max_us}>
-            {" "}
-            · max {Math.round(metrics().exposure_max_us / 1000)} ms at this
-            frame rate
-          </Show>
-          . Empty = automatic; EV only moves the automatic part.
-        </p>
-
-        <Show when={camera()}>
-          <form class={styles.settings} onSubmit={applyConfig}>
-            <span class={styles.small}>Camera settings</span>
-            <label>
-              Sensor mode
-              <select value={cfgSensor()} onChange={chooseSensor}>
-                <For each={modes()}>
-                  {(mode) => (
-                    <option value={sizeKey(mode.size)}>
-                      {mode.size[0]}×{mode.size[1]} · max {mode.max_fps} fps
-                    </option>
-                  )}
-                </For>
-              </select>
-            </label>
-            <label>
-              Stream size
-              <select value={cfgStream()} onChange={editConfig(setCfgStream)}>
-                <For
-                  each={streamSizes(
-                    parseSize(cfgSensor() || sizeKey(camera().sensor)),
-                    camera().stream,
-                  )}
+        <div class={styles.toolbar}>
+          <div class={styles.segmented} role="group" aria-label="Zoom">
+            <For each={zoomLevels}>
+              {(level) => (
+                <button
+                  type="button"
+                  classList={{ [styles.selected]: zoom() === level }}
+                  aria-pressed={zoom() === level}
+                  onClick={() => zoomTo(level)}
                 >
-                  {(size) => (
-                    <option value={sizeKey(size)}>
-                      {size[0]}×{size[1]}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </label>
-            <label>
-              Camera fps
-              <input
-                type="number"
-                step="0.1"
-                min={camera().min_fps}
-                max={modeFor(cfgSensor())?.max_fps}
-                value={cfgCameraFps()}
-                onInput={editConfig(setCfgCameraFps)}
-              />
-            </label>
-            <label>
-              Stream fps
-              <input
-                type="number"
-                step="0.1"
-                min="0.1"
-                max={cfgCameraFps()}
-                value={cfgStreamFps()}
-                onInput={editConfig(setCfgStreamFps)}
-              />
-            </label>
-            <button type="submit" disabled={cfgBusy()}>
-              Apply
+                  {level}×
+                </button>
+              )}
+            </For>
+          </div>
+          <span class={styles.hint}>Click the image to zoom on a spot</span>
+          <div class={styles.actions}>
+            <button
+              type="button"
+              class={styles.iconButton}
+              onClick={connect}
+              title="Reconnect"
+              aria-label="Reconnect"
+            >
+              <Icon name="refresh" />
             </button>
             <button
               type="button"
-              disabled={!cfgDirty() || cfgBusy()}
-              onClick={resetConfigForm}
+              class={styles.iconButton}
+              onClick={fullscreen}
+              title="Fullscreen"
+              aria-label="Fullscreen"
             >
-              Undo edits
+              <Icon name="expand" />
             </button>
-          </form>
-          <p class={styles.small}>
-            Now: sensor {camera().sensor[0]}×{camera().sensor[1]} at{" "}
-            {camera().camera_fps} fps · stream {camera().stream[0]}×
-            {camera().stream[1]} at {camera().stream_fps} fps
-            <Show when={camera().stream_fps !== camera().stream_fps_requested}>
-              {" "}
-              (every {Math.round(camera().camera_fps / camera().stream_fps)}th
-              camera frame)
-            </Show>
-            . The camera fps also caps the exposure.
-          </p>
-        </Show>
-
-        <div class={styles.group} aria-label="Zoom">
-          <For each={zoomLevels}>
-            {(level) => (
-              <button
-                type="button"
-                classList={{ [styles.selected]: zoom() === level }}
-                aria-pressed={zoom() === level}
-                onClick={() => zoomTo(level)}
-              >
-                {level}×
-              </button>
-            )}
-          </For>
+            <button
+              type="button"
+              class={styles.toolButton}
+              disabled={snapshotBusy()}
+              onClick={snapshot}
+              title="Save a full-resolution JPEG + DNG on the camera"
+            >
+              <Icon name="camera" />
+              {snapshotBusy() ? "Capturing…" : "Snapshot"}
+            </button>
+            <button
+              type="button"
+              class={styles.recordButton}
+              classList={{ [styles.recording]: recording() }}
+              onClick={() => (recording() ? stopRecording() : startRecording())}
+            >
+              <span class={styles.recIcon} />
+              {recording() ? `Stop · ${recClock()}` : "Record"}
+            </button>
+          </div>
         </div>
-        <p class={styles.small}>Click the image to zoom in on that spot.</p>
-
-        <span class={styles.small}>Preview rate</span>
-        <div class={styles.group} aria-label="Preview rate">
-          <For each={previewRates}>
-            {(rate) => (
-              <button
-                type="button"
-                classList={{ [styles.selected]: previewFps() === rate }}
-                aria-pressed={previewFps() === rate}
-                onClick={() => choosePreviewFps(rate)}
-              >
-                {rate > 0 ? `${rate} fps` : "Max"}
-              </button>
-            )}
-          </For>
-        </div>
-
-        <div class={styles.row}>
-          <button type="button" onClick={connect}>
-            Reconnect
-          </button>
-          <button type="button" onClick={fullscreen}>
-            Fullscreen
-          </button>
-        </div>
-        <button type="button" disabled={autoEvBusy()} onClick={autoEv}>
-          Auto-EV
-        </button>
-        <button type="button" disabled={snapshotBusy()} onClick={snapshot}>
-          Save full-res snapshot
-        </button>
-        <div class={styles.row}>
-          <button
-            type="button"
-            class={styles.record}
-            disabled={recording()}
-            onClick={startRecording}
-          >
-            Record video
-          </button>
-          <button type="button" disabled={!recording()} onClick={stopRecording}>
-            Stop video
-          </button>
-        </div>
-        <Show when={recording()}>
-          <p class={styles.small} role="status">
-            Recording… {recSeconds()}s
-          </p>
-        </Show>
-        <p class={styles.small} role="status">
+        <p class={styles.message} role="status">
           {message()}
         </p>
+      </section>
 
-        <details class={styles.advanced}>
-          <summary>Viewer server</summary>
-          <label>
-            URL (same-origin path or http://host:8080)
-            <input
-              type="text"
-              value={base()}
-              onChange={(event) => changeBase(event.currentTarget.value)}
+      <section class={styles.cards} aria-label="Camera controls">
+        <article class={styles.card}>
+          <header class={styles.cardHead}>
+            <h2>Focus</h2>
+            <button
+              type="button"
+              class={styles.ghostButton}
+              disabled={autoEvBusy()}
+              onClick={autoEv}
+            >
+              {autoEvBusy() ? "Running…" : "Auto-EV"}
+            </button>
+          </header>
+          <div class={styles.metrics}>
+            <div>
+              <span class={styles.label}>Sharpness</span>
+              <strong class={styles.bigNumber}>{sharpness().toFixed(1)}</strong>
+            </div>
+            <dl class={styles.stats}>
+              <dt>Peak</dt>
+              <dd>{peak().toFixed(1)}</dd>
+              <dt>Clipped</dt>
+              <dd classList={{ [styles.warn]: clipped() > 1 }}>
+                {clipped().toFixed(1)}%
+              </dd>
+            </dl>
+          </div>
+          <div class={styles.bar}>
+            <div
+              style={{ width: `${ratio() * 100}%` }}
+              classList={{ [styles.barOk]: peak() > 0 && ratio() >= 0.97 }}
             />
-          </label>
-        </details>
+          </div>
+          <p class={styles.small}>
+            Zoom {metrics()?.zoom ?? 1}× · EV {metrics()?.ev ?? 0} ·{" "}
+            {formatExposure(metrics()?.exposure_us)}
+            <Show when={metrics()?.gain != null}>
+              {" "}
+              · gain {Number(metrics().gain).toFixed(1)}×
+            </Show>
+          </p>
+        </article>
+
+        <article class={styles.card}>
+          <header class={styles.cardHead}>
+            <h2>Exposure</h2>
+            <span
+              class={styles.pill}
+              classList={{ [styles.pillManual]: !!manualLabel(metrics()) }}
+            >
+              {manualLabel(metrics()) ? "Manual" : "Auto"}
+            </span>
+          </header>
+          <form class={styles.form} onSubmit={applyExposure}>
+            <label>
+              Exposure (ms)
+              <input
+                type="number"
+                min="0.1"
+                step="0.1"
+                max={
+                  metrics()?.exposure_max_us
+                    ? metrics().exposure_max_us / 1000
+                    : undefined
+                }
+                placeholder="auto"
+                value={exposureMs()}
+                onInput={(event) => setExposureMs(event.currentTarget.value)}
+              />
+            </label>
+            <label>
+              Gain (×)
+              <input
+                type="number"
+                min="1"
+                step="0.1"
+                placeholder="auto"
+                value={gainValue()}
+                onInput={(event) => setGainValue(event.currentTarget.value)}
+              />
+            </label>
+            <div class={styles.formActions}>
+              <button type="submit" class={styles.primaryButton}>
+                Set
+              </button>
+              <button type="button" class={styles.ghostButton} onClick={autoExposure}>
+                Auto
+              </button>
+            </div>
+          </form>
+          <p class={styles.small}>
+            {manualLabel(metrics())
+              ? `Manual: ${manualLabel(metrics())}`
+              : "Automatic exposure"}
+            <Show when={metrics()?.exposure_max_us}>
+              {" "}
+              · max {Math.round(metrics().exposure_max_us / 1000)} ms at this
+              frame rate
+            </Show>
+            . Empty = automatic; EV only moves the automatic part.
+          </p>
+        </article>
+
+        <Show when={camera()}>
+          <article class={`${styles.card} ${styles.wide}`}>
+            <header class={styles.cardHead}>
+              <h2>Sensor &amp; stream</h2>
+              <Show when={cfgDirty()}>
+                <span class={`${styles.pill} ${styles.pillManual}`}>Edited</span>
+              </Show>
+            </header>
+            <form class={`${styles.form} ${styles.form4}`} onSubmit={applyConfig}>
+              <label>
+                Sensor mode
+                <select value={cfgSensor()} onChange={chooseSensor}>
+                  <For each={modes()}>
+                    {(mode) => (
+                      <option value={sizeKey(mode.size)}>
+                        {mode.size[0]}×{mode.size[1]} · max {mode.max_fps} fps
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
+              <label>
+                Stream size
+                <select value={cfgStream()} onChange={editConfig(setCfgStream)}>
+                  <For
+                    each={streamSizes(
+                      parseSize(cfgSensor() || sizeKey(camera().sensor)),
+                      camera().stream,
+                    )}
+                  >
+                    {(size) => (
+                      <option value={sizeKey(size)}>
+                        {size[0]}×{size[1]}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
+              <label>
+                Camera fps
+                <input
+                  type="number"
+                  step="0.1"
+                  min={camera().min_fps}
+                  max={modeFor(cfgSensor())?.max_fps}
+                  value={cfgCameraFps()}
+                  onInput={editConfig(setCfgCameraFps)}
+                />
+              </label>
+              <label>
+                Stream fps
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  max={cfgCameraFps()}
+                  value={cfgStreamFps()}
+                  onInput={editConfig(setCfgStreamFps)}
+                />
+              </label>
+              <div class={styles.formActions}>
+                <button
+                  type="submit"
+                  class={styles.primaryButton}
+                  disabled={cfgBusy()}
+                >
+                  {cfgBusy() ? "Applying…" : "Apply"}
+                </button>
+                <button
+                  type="button"
+                  class={styles.ghostButton}
+                  disabled={!cfgDirty() || cfgBusy()}
+                  onClick={resetConfigForm}
+                >
+                  Undo edits
+                </button>
+              </div>
+            </form>
+            <p class={styles.small}>
+              Now: sensor {camera().sensor[0]}×{camera().sensor[1]} at{" "}
+              {camera().camera_fps} fps · stream {camera().stream[0]}×
+              {camera().stream[1]} at {camera().stream_fps} fps
+              <Show when={camera().stream_fps !== camera().stream_fps_requested}>
+                {" "}
+                (every {Math.round(camera().camera_fps / camera().stream_fps)}th
+                camera frame)
+              </Show>
+              . The camera fps also caps the exposure.
+            </p>
+          </article>
+        </Show>
+
+        <article class={`${styles.card} ${styles.wide}`}>
+          <header class={styles.cardHead}>
+            <h2>Preview rate</h2>
+            <span class={styles.small}>Only affects this browser</span>
+          </header>
+          <div class={styles.segmented} role="group" aria-label="Preview rate">
+            <For each={previewRates}>
+              {(rate) => (
+                <button
+                  type="button"
+                  classList={{ [styles.selected]: previewFps() === rate }}
+                  aria-pressed={previewFps() === rate}
+                  onClick={() => choosePreviewFps(rate)}
+                >
+                  {rate > 0 ? `${rate} fps` : "Max"}
+                </button>
+              )}
+            </For>
+          </div>
+          <details class={styles.advanced}>
+            <summary>Viewer server</summary>
+            <label>
+              URL (same-origin path or http://host:8080)
+              <input
+                type="text"
+                value={base()}
+                onChange={(event) => changeBase(event.currentTarget.value)}
+              />
+            </label>
+          </details>
+        </article>
       </section>
     </>
+  )
+}
+
+const iconPaths = {
+  camera:
+    "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  refresh:
+    "M23 4v6h-6 M1 20v-6h6 M3.51 9a9 9 0 0 1 14.85-3.36L23 10 M1 14l4.64 4.36A9 9 0 0 0 20.49 15",
+  expand: "M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3",
+}
+
+function Icon(props) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d={iconPaths[props.name]} />
+    </svg>
   )
 }
