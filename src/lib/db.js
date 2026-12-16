@@ -11,7 +11,8 @@ import {
 import { parse } from "csv-parse"
 import { createReadStream } from "fs"
 
-export const DATA_PATH = "/home/pi/data"
+// Upstream Pi default; dev hosts and Rock 5B can point this at their data root.
+export const DATA_PATH = process.env.PLANKTOSCOPE_DATA_PATH || "/home/pi/data"
 export const PATH_ACQUISITION = join(DATA_PATH, "img")
 export const PATH_SEGMENTATION = join(DATA_PATH, "objects")
 

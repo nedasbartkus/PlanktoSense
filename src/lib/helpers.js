@@ -51,9 +51,17 @@ export function cache(fn) {
       value = fn(...args)
 
       if (value instanceof Promise) {
-        value.then(() => {
-          called = true
-        })
+        // Handle both outcomes: an unhandled rejection here would take down
+        // Node-RED even if the caller catches the original promise, and a
+        // failed call should be retried rather than cached forever.
+        value.then(
+          () => {
+            called = true
+          },
+          () => {
+            called = false
+          },
+        )
       } else {
         called = true
       }

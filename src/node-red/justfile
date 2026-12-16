@@ -23,6 +23,11 @@ setup-host:
     cp -n global.json context/global/global.json
 
 dev-host:
+    # Point upstream nodes at this checkout's data/config instead of /home/pi.
+    PLANKTOSCOPE_DATA_PATH="$(cd .. && pwd)/data" \
+    PLANKTOSCOPE_CONFIG_DIR="$(cd .. && pwd)/data/config" \
+    PLANKTOSCOPE_DEFAULT_CONFIGS_DIR="$(cd .. && pwd)/default-configs" \
+    PLANKTOSCOPE_STORAGE_PATH="$(cd .. && pwd)/data" \
     npx node-red --settings settings.cjs
 
 dev:
@@ -30,7 +35,7 @@ dev:
     node --watch-path /opt/PlanktoScope/node-red/nodes/ /usr/local/bin/node-red --settings /opt/PlanktoScope/node-red/settings.cjs
 
 test:
-    validator projects/dashboard/flows.json
+    validator flows.json
     validator global.json
     npx eslint .
     cd nodes && node --test

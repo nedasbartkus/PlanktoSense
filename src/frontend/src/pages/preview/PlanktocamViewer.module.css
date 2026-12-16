@@ -1,0 +1,74 @@
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+}
+
+.stream {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: crosshair;
+}
+
+.bar {
+  height: 0.5rem;
+  margin: 0.75rem 0;
+  overflow: hidden;
+  background: #e9eef5;
+  border-radius: 999px;
+}
+
+.barFill {
+  height: 100%;
+  transition: width 0.2s ease;
+}
+
+.motorGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.log {
+  max-height: 12rem;
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.8rem;
+  overflow: auto;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #f7f9fb;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+}
+
+.workspaceGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(26rem, 1.1fr);
+  gap: 1rem;
+  align-items: start;
+  margin-top: 1rem;
+}
+
+.streamSettings {
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 900px) {
+  .workspaceGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+details {
+  margin-top: 1rem;
+}

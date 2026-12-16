@@ -10,6 +10,7 @@ import { readSoftwareConfig, removeConfig } from "../../lib/file-config.js"
 import { capture } from "../../lib/scope.js"
 
 import app from "./app.js"
+import { registerPlanktocamRoutes } from "./planktocam.js"
 
 // TODO: Adjust to Rock 5B.
 const MOCK = process.env.PLANKTOSCOPE_MOCK === "1"
@@ -26,6 +27,9 @@ const MOCK_JPEG = Buffer.from(
 )
 
 app.use("/api/files/", express.static(DATA_PATH))
+
+// PlanktoCam viewer API (camera, MJPEG stream, recording, TMC2209 stepper).
+registerPlanktocamRoutes(app, { mock: MOCK, dataPath: DATA_PATH })
 
 if (!MOCK) {
   await import("./factory.js")

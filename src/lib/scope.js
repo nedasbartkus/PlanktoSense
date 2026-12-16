@@ -11,6 +11,8 @@ import {
 import fs from "fs/promises"
 import { login, importFile, uploadFile } from "./ecotaxa.js"
 
+const DATA_PATH = process.env.PLANKTOSCOPE_DATA_PATH || "/home/pi/data"
+
 async function promiseMessage(topic, filter) {
   let payload
 
@@ -222,7 +224,7 @@ export async function stopSegment(params) {
 }
 
 export async function purgeData() {
-  await fs.rm("/home/pi/data/clean", { force: true, recursive: true })
+  await fs.rm(`${DATA_PATH}/clean`, { force: true, recursive: true })
 }
 
 export async function startBubbler(config) {
