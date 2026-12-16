@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/data.spectrometer.frame.json",
+  "title": "data/spectrometer/frame",
+  "description": "Gaudi Labs source only: a JPEG crop of the camera image around the spectrum band (blue end left), at 1-2 fps while start-live asked for frames. The one spectrometer message above 16 kB: capped at 64 kB.",
+  "allOf": [
+    {
+      "$ref": "_defs.json#/$defs/dataEnvelope"
+    }
+  ],
+  "properties": {
+    "values": {
+      "type": "object",
+      "required": [
+        "jpeg",
+        "width",
+        "height",
+        "row0",
+        "rows",
+        "extent",
+        "orientation",
+        "integration_time_us",
+        "max_pixel",
+        "saturated_pct"
+      ],
+      "properties": {
+        "jpeg": {
+          "type": "string",
+          "maxLength": 60000,
+          "description": "Base64 JPEG (grey)."
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Frame pixels per image pixel (1 unless the image had to shrink)."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "row0": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Camera row of the first image row."
+        },
+        "frame_width": {
+          "type": "integer"
+        },
+        "frame_height": {
+          "type": "integer"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "extent": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "orientation": {
+          "enum": [
+            "blue_left",
+            "blue_right"
+          ]
+        },
+        "channel": {
+          "type": "string"
+        },
+        "frame_counter": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "integration_time_us": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_pixel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "saturated_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  }
+}

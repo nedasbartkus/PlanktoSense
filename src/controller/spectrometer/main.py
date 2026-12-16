@@ -18,6 +18,10 @@ under ``SPECTRA_DIR``; MQTT carries metadata, results and a small preview.
 
 ``start`` runs the configured measurement sequence every ``measure_interval`` s until ``stop``.
 ``measure`` runs one now. Measurements run in a worker thread; one at a time.
+
+With ``SPECTROMETER_SOURCE=gaudi`` (the Gaudi Labs USB camera kit) ``main()`` runs the
+``GaudiSpectrometerService`` subclass instead (``gaudi_service.py``): live camera view,
+wavelength calibration from the UI, stored settings, no chlorophyll estimate.
 """
 
 import asyncio
@@ -432,6 +436,7 @@ class SpectrometerService(SensorService):
                     "saturation_threshold": self.config.acquisition.saturation_threshold,
                     "saturation_policy": self.config.acquisition.saturation_policy,
                 },
+                **self._extra_metadata(kind, averaged),
             },
         )
         files: list[StoredFile] = []
@@ -445,6 +450,10 @@ class SpectrometerService(SensorService):
             self.measurements += 1
             self.last_measurement_id = mid
         return record, files
+
+    def _extra_metadata(self, kind: str, averaged: list[AveragedSpectrum]) -> dict[str, Any]:
+        """Source-specific metadata stored with a record (hook for subclasses)."""
+        return {}
 
     def _fallback_darks(self) -> list[AveragedSpectrum]:
         dark = self.dark
@@ -722,7 +731,13 @@ class SpectrometerService(SensorService):
 
 
 def main() -> None:
-    SpectrometerService(select_source()).run()
+    source = select_source()
+    if source.kind == "gaudi":
+        from .gaudi_service import GaudiSpectrometerService
+
+        GaudiSpectrometerService(source).run()  # type: ignore[arg-type]
+    else:
+        SpectrometerService(source).run()
 
 
 if __name__ == "__main__":

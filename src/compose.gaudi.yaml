@@ -1,0 +1,31 @@
+# Gaudi Labs fiber kit (USB camera behind a grating) as the spectrometer, instead of the
+# simulator (laptop) or the Red Pitaya (Rock). Run from src/, with the camera plugged in:
+#   laptop: docker compose -f compose.yaml -f compose.gaudi.yaml up --build                 (just mock-gaudi)
+#   Rock:   docker compose -f compose.yaml -f compose.hardware.yaml -f compose.gaudi.yaml up -d --build
+#                                                                                           (just up-gaudi)
+# Then open http://localhost:3000/spectrometer (on the Rock: http://<rock>:3000/spectrometer).
+#
+# Stored settings and calibrations land in /data/config/ (./data/config/ on the laptop, the
+# PLANKTOSENSE_DATA volume on the Rock). See docs/services/spectrometer.md.
+services:
+  spectrometer:
+    # Own image: OpenCV only here, the other services keep the shared image.
+    image: planktosense/controller:gaudi
+    build:
+      context: .
+      dockerfile: docker/python.Dockerfile
+      args:
+        UV_GROUPS: gaudi
+    environment:
+      SPECTROMETER_SOURCE: gaudi
+      SPECTROMETER_LIGHT_CONTROL: "0" # no LED control: the lamp is switched by hand
+      # Always the by-id path: /dev/videoN changes between machines and replugs
+      # (on the Rock /dev/video0 is rk_hdmirx).
+      GAUDI_DEVICE: ${GAUDI_DEVICE:-/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0}
+      AUTOSTART: "0"
+      SPECTRUM_STORE: npz # raw chunks are for the Red Pitaya line stream
+    devices:
+      # Docker resolves the by-id link on the host when the container starts: plug the camera
+      # in first. If it is replugged and gets another /dev/videoN, restart the container
+      # (`docker compose restart spectrometer`). The container runs as root, so no video group.
+      - ${GAUDI_DEVICE:-/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0}:${GAUDI_DEVICE:-/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0}
