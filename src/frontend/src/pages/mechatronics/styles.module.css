@@ -1,3 +1,28 @@
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.75rem 0;
+  border-bottom: 2px solid #0a6eca;
+}
+
+.tabs button {
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #0a6eca;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+  background: #fff;
+  color: #0a6eca;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.tabs button.tabActive {
+  background: #0a6eca;
+  color: #fff;
+}
+
 .deviceGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));

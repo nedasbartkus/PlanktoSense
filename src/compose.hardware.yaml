@@ -39,6 +39,13 @@ services:
     # devices:
     #   - /dev/i2c-7:/dev/i2c-7 # TODO(bubbler): MCP4725 DAC on I2C
 
+  # Same UV_GROUPS as pump so the build reuses the hardware controller image layers; camviewer
+  # only adds ffmpeg on top. The camera itself is reached over HTTP (PLANKTOCAM_URL).
+  camviewer:
+    build:
+      args:
+        UV_GROUPS: hardware
+
   imager:
     environment: *real
     # devices:                  # TODO(imager): IMX477 on the RK3588 camera pipeline (MIPI CSI)
@@ -77,6 +84,9 @@ services:
     # devices:
     #   - /dev/bus/usb:/dev/bus/usb # TODO(spectrometer): FT232H (or vendor USB); prefer a udev
     #                               # symlink + single node instead of the whole USB tree
+
+    # Fallback: the Gaudi Labs fiber kit (USB camera) instead of the Red Pitaya. Add
+    # -f compose.gaudi.yaml (`just up-gaudi`); it overrides this service. Untested on the Rock.
 
   classifier:
     environment: *real

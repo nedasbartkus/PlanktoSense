@@ -11,7 +11,7 @@ kind           class                             use
 ``simulator``  ``SimulatedFrameSource``          ``HAL=mock`` default: laptop, CI
 ``replay``     ``ReplayFrameSource``             re-play recorded raw chunks
 ``redpitaya``  ``RedPitayaFrameSource``          ``HAL=real`` default: TCP client
-``gaudi``      ``GaudiLabsFrameSource``          stub (USB camera kit), TODO
+``gaudi``      ``GaudiLabsFrameSource``          fallback: USB camera kit (V4L2)
 =============  ================================  =====================================
 
 ``SPECTROMETER_SOURCE`` overrides the ``HAL`` mapping. Methods are synchronous (like every
@@ -43,6 +43,7 @@ class SourceError(Exception):
 
 class LinkState(StrEnum):
     LOCAL = "local"  # in-process source (simulator, replay)
+    IDLE = "idle"  # device released on purpose: no stream requested (Gaudi camera)
     DISCONNECTED = "disconnected"
     CONNECTING = "connecting"
     CONNECTED = "connected"
@@ -64,6 +65,8 @@ class LinkStats:
     unknown_messages: int = 0
     reconnects: int = 0
     frame_rate_hz: float = 0.0
+    #: Why the link is down (empty while it works).
+    last_error: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
@@ -268,7 +271,7 @@ def default_source_kind() -> str:
     return "redpitaya" if hal_mode() is HalMode.REAL else "simulator"
 
 
-def select_source(kind: str | None = None) -> FrameSource:
+def select_source(kind: str | None = None, config: Any = None) -> FrameSource:
     """Build the frame source from the environment (see docs/services/spectrometer.md)."""
     kind = kind or default_source_kind()
     if kind == "simulator":
@@ -296,7 +299,9 @@ def select_source(kind: str | None = None) -> FrameSource:
 
         return ReplayFrameSource(path, loop=os.environ.get("REPLAY_LOOP", "1") != "0")
     if kind == "gaudi":
+        from .config import load_config
         from .sources.gaudi import GaudiLabsFrameSource
 
-        return GaudiLabsFrameSource(os.environ.get("GAUDI_DEVICE", "/dev/video0"))
+        # ``config``: a SpectrometerConfig; its [gaudi] section holds device, rows, channel...
+        return GaudiLabsFrameSource((config or load_config()).gaudi)
     raise ValueError(f"unknown frame source {kind!r}; known: {SOURCE_KINDS}")

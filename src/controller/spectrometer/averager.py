@@ -7,7 +7,8 @@ is averaged separately, so frames taken with different settings are never mixed.
 ``SETTINGS_CHANGING`` are discarded, and so are the first ``settle_frames`` of every group.
 
 Saturation is checked on the raw frames, before averaging (an average can hide a clipped
-frame): a frame is saturated if any pixel reaches ``saturation_threshold``. Policy ``flag`` keeps
+frame): a frame is saturated if any pixel reaches ``saturation_threshold`` or the source flagged it
+(``FrameFlags.SATURATED``). Policy ``flag`` keeps
 saturated frames and counts them; ``drop`` excludes them from the average (still counted).
 
 Running sums (shifted by the first frame for numerical stability), so memory does not grow with
@@ -129,7 +130,11 @@ class FrameAverager:
             ],
             axis=1,
         )
-        saturated = batch.pixels.max(axis=1) >= self.saturation_threshold
+        # A source that sums pixels (Gaudi camera) can only see a clipped pixel before summing,
+        # so its SATURATED frame flag counts as well.
+        saturated = (batch.pixels.max(axis=1) >= self.saturation_threshold) | (
+            (batch.flags & np.uint8(FrameFlags.SATURATED)) != 0
+        )
         used_by_group: dict[GroupKey, FrameBatch] = {}
         for sid, integ, channel in np.unique(keys[~changing], axis=0):
             key = GroupKey(phase, int(sid), int(integ), int(channel))
