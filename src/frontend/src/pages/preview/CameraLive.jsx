@@ -1,12 +1,24 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import styles from "./CameraLive.module.css"
 
-// Talks to the PlanktoCam viewer (camviewer service, controller/camviewer): an MJPEG proxy of the camera plus
+// Talks to the PlanktoCam viewer (camviewer service, controller/camviewer): /frame.jpg plus
 // /api/cam/*, /api/record/* and /save-frame. The base URL is a same-origin proxy path by
 // default (see docker/proxy.nginx.conf), or a full URL such as http://rock-5b:8080.
+//
+// Live view: frames are pulled one at a time (next request after the previous frame is shown)
+// instead of an MJPEG <img>. An MJPEG stream never drops frames, so on a slow link it falls
+// seconds behind; pulling keeps the delay at about one frame whatever the link speed.
 const BASE_KEY = "planktocam.base"
+const RATE_KEY = "planktocam.previewFps"
 const DEFAULT_BASE = "/planktocam"
 const zoomLevels = [1, 2, 4]
+const previewRates = [1, 3, 5, 10, 0] // frames per second; 0 = as fast as the camera sends
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function storedRate() {
+  const value = Number(localStorage.getItem(RATE_KEY))
+  return previewRates.includes(value) ? value : 0
+}
 
 function formatExposure(us) {
   const seconds = Number(us) / 1e6
@@ -25,7 +37,11 @@ export default function CameraLive(props) {
   const [base, setBase] = createSignal(
     localStorage.getItem(BASE_KEY) || DEFAULT_BASE,
   )
-  const [streamSrc, setStreamSrc] = createSignal("")
+  const [frameSrc, setFrameSrc] = createSignal("")
+  const [frameSize, setFrameSize] = createSignal(null)
+  const [shownFps, setShownFps] = createSignal(0)
+  const [previewFps, setPreviewFps] = createSignal(storedRate())
+  const [snapshotBusy, setSnapshotBusy] = createSignal(false)
   const [state, setState] = createSignal("connecting")
   const [metrics, setMetrics] = createSignal(null)
   const [zoom, setZoom] = createSignal(1)
@@ -40,12 +56,77 @@ export default function CameraLive(props) {
   let recTimer
   let recStart = 0
   let disposed = false
+  let loopId = 0
+  let loopAbort
+  let shownUrl = ""
 
   const endpoint = (path) => `${base().replace(/\/+$/, "")}${path}`
 
   function connect() {
+    loopAbort?.abort()
+    loopAbort = new AbortController()
     setState("connecting")
-    setStreamSrc(`${endpoint("/stream.mjpg")}?t=${Date.now()}`)
+    void frameLoop(++loopId, loopAbort.signal)
+  }
+
+  function choosePreviewFps(value) {
+    setPreviewFps(value)
+    localStorage.setItem(RATE_KEY, String(value))
+  }
+
+  async function showFrame(blob) {
+    const url = URL.createObjectURL(blob)
+    const probe = new Image()
+    probe.src = url
+    try {
+      await probe.decode() // swap only fully decoded frames: no half-drawn images
+    } catch (error) {
+      URL.revokeObjectURL(url)
+      throw error
+    }
+    const previous = shownUrl
+    shownUrl = url
+    setFrameSrc(url)
+    setFrameSize({ width: probe.naturalWidth, height: probe.naturalHeight })
+    if (previous) URL.revokeObjectURL(previous)
+  }
+
+  async function frameLoop(id, signal) {
+    let after = 0
+    const shownAt = []
+    while (!disposed && id === loopId) {
+      const started = performance.now()
+      try {
+        const response = await fetch(endpoint(`/frame.jpg?after=${after}`), {
+          cache: "no-store",
+          signal,
+        })
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        after = Number(response.headers.get("X-Frame-Seq")) || after
+        const blob = await response.blob()
+        if (disposed || id !== loopId) break
+        await showFrame(blob)
+        if (disposed || id !== loopId) break
+        setState("live")
+        const now = performance.now()
+        shownAt.push(now)
+        while (shownAt.length && now - shownAt[0] > 5000) shownAt.shift()
+        setShownFps(
+          shownAt.length > 1
+            ? ((shownAt.length - 1) * 1000) / (now - shownAt[0])
+            : 0,
+        )
+      } catch {
+        if (disposed || id !== loopId || signal.aborted) break
+        setState("error")
+        setShownFps(0)
+        await sleep(1500)
+        continue
+      }
+      const rate = previewFps()
+      const wait = rate > 0 ? 1000 / rate - (performance.now() - started) : 0
+      if (wait > 0) await sleep(wait)
+    }
   }
 
   function changeBase(value) {
@@ -128,12 +209,17 @@ export default function CameraLive(props) {
   }
 
   async function snapshot() {
-    setMessage("Saving frame…")
+    // Full-resolution capture on the Pi (JPEG + raw DNG); the live view may pause meanwhile.
+    setSnapshotBusy(true)
+    setMessage("Capturing full resolution… (a few seconds)")
     try {
       const data = await api("/save-frame", { method: "POST" })
-      setMessage(`Saved: ${data.file}`)
+      const size = data.width ? ` (${data.width}×${data.height})` : ""
+      setMessage(`Saved${size}: ${(data.files || [data.file]).join(", ")}`)
     } catch (error) {
-      setMessage(`Error: ${error.message}`)
+      setMessage(`Snapshot error: ${error.message}`)
+    } finally {
+      setSnapshotBusy(false)
     }
   }
 
@@ -191,28 +277,30 @@ export default function CameraLive(props) {
 
   onCleanup(() => {
     disposed = true
+    loopAbort?.abort()
     clearTimeout(pollTimer)
     clearInterval(recTimer)
+    if (shownUrl) URL.revokeObjectURL(shownUrl)
   })
 
   const sharpness = () => Number(metrics()?.sharpness ?? 0)
   const peak = () => Number(metrics()?.peak ?? 0)
   const clipped = () => Number(metrics()?.clipped_pct ?? 0)
   const ratio = () => (peak() > 0 ? Math.min(1, sharpness() / peak()) : 0)
-  const fps = () => metrics()?.fps
+  const cameraFps = () => metrics()?.fps
+  const sizeLabel = () =>
+    frameSize() ? `${frameSize().width}×${frameSize().height}` : ""
 
   return (
     <>
       <div class={styles.primaryView}>
         <div class={styles.stage} ref={stage}>
-          <Show when={streamSrc()}>
+          <Show when={frameSrc()}>
             <img
               ref={image}
               class={styles.stream}
-              src={streamSrc()}
-              alt="PlanktoCam live stream"
-              onLoad={() => setState("live")}
-              onError={() => setState("error")}
+              src={frameSrc()}
+              alt="PlanktoCam live view"
               onClick={clickZoom}
             />
           </Show>
@@ -231,7 +319,15 @@ export default function CameraLive(props) {
                   ? "Stream offline / unreachable"
                   : "Connecting…"}
             </span>
-            <span class={styles.fps}>{state() === "live" ? fpsLabel(fps()) : "– fps"}</span>
+            <span
+              class={styles.fps}
+              title={`Shown in this browser; the camera sends ${fpsLabel(cameraFps())}`}
+            >
+              {state() === "live" ? fpsLabel(shownFps()) : "– fps"}
+            </span>
+            <Show when={state() === "live" && sizeLabel()}>
+              <span class={styles.fps}>{sizeLabel()}</span>
+            </Show>
           </div>
           <Show when={props.status}>
             <p class={styles.deviceStatus} role="status">
@@ -292,6 +388,22 @@ export default function CameraLive(props) {
         </div>
         <p class={styles.small}>Click the image to zoom in on that spot.</p>
 
+        <span class={styles.small}>Preview rate</span>
+        <div class={styles.group} aria-label="Preview rate">
+          <For each={previewRates}>
+            {(rate) => (
+              <button
+                type="button"
+                classList={{ [styles.selected]: previewFps() === rate }}
+                aria-pressed={previewFps() === rate}
+                onClick={() => choosePreviewFps(rate)}
+              >
+                {rate > 0 ? `${rate} fps` : "Max"}
+              </button>
+            )}
+          </For>
+        </div>
+
         <div class={styles.row}>
           <button type="button" onClick={connect}>
             Reconnect
@@ -303,8 +415,8 @@ export default function CameraLive(props) {
         <button type="button" disabled={autoEvBusy()} onClick={autoEv}>
           Auto-EV
         </button>
-        <button type="button" onClick={snapshot}>
-          Save snapshot
+        <button type="button" disabled={snapshotBusy()} onClick={snapshot}>
+          Save full-res snapshot
         </button>
         <div class={styles.row}>
           <button

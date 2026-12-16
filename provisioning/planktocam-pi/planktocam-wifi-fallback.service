@@ -1,0 +1,11 @@
+[Unit]
+Description=PlanktoCam: start hotspot if no known Wi-Fi is found at boot
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/opt/planktocam/wifi-fallback.sh
+
+[Install]
+WantedBy=multi-user.target
