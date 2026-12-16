@@ -1,4 +1,4 @@
-# PlanktoSense spectrometer configuration (defaults).
+# PlanktoSense spectrometer configuration (defaults).1
 #
 # This file documents the built-in defaults; a test keeps both identical. To change settings,
 # copy the sections you need to e.g. /data/config/spectrometer.toml and point
@@ -117,3 +117,26 @@ preview_points = 256
 [calibration]
 wavelength = ""             # wavelength calibration JSON; empty: device INFO, else simulator default
 chlorophyll = []            # chlorophyll calibration JSON files (one per method)
+
+# Gaudi Labs fiber spectrometer kit (USB camera behind a grating), the fallback spectrometer:
+# SPECTROMETER_SOURCE=gaudi. Values measured with tools/gaudi_tests. The UI's "Store settings"
+# writes this section to settings_file; "Reset default" deletes that file.
+[gaudi]
+device = "/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0"  # never /dev/videoN
+rows = [350, 376]           # band rows, end exclusive; summed to one line (drifts by a few rows)
+channel = "Y"               # Y (raw YUYV luma, best SNR) | gray | R | G | B | sum
+orientation = "blue_left"   # blue_left | blue_right; pixel 0 is always the blue end after the flip
+extent = [304, 1046]        # columns holding the spectrum: plot, CSV export, saturation check
+camera_settings = ""        # locked controls JSON; empty: default-configs/gaudi_camera_settings.json
+replay = ""                 # a gaudi_tests recording.npz to play instead of the camera
+integration_time_us = 50000 # exposure_time_absolute x 100 us; the camera does 5000..1000000
+n_average = 16              # frames averaged per stored capture (10 fps: 1.6 s)
+settle_frames = 3           # frames discarded after every settings change
+flush_frames = 2            # stale driver frames dropped after an exposure change
+live_filter = 0.0           # EMA factor of the live preview only (0..0.9); not used for captures
+live_interval_s = 0.25      # data/spectrometer/live rate limit
+frame_interval_s = 0.5      # data/spectrometer/frame rate limit (camera view, on demand)
+frame_margin_rows = 50      # rows shown above and below the band in the camera view
+live_timeout_s = 15.0       # live stream stops this long after the last start-live
+settings_file = "/data/config/spectrometer.gaudi.toml"
+calibration_dir = "/data/config/calibration"

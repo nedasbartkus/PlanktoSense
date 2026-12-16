@@ -102,6 +102,10 @@ hardware := "docker compose -f compose.yaml -f compose.hardware.yaml"
 mock:
     {{ compose }} up --build
 
+# Laptop: like `mock`, but the spectrometer is the Gaudi Labs USB camera kit (plug it in first)
+mock-gaudi:
+    {{ compose }} -f compose.yaml -f compose.gaudi.yaml up --build
+
 # Laptop: like `mock`, but the spectrometer talks TCP to a fake Red Pitaya (protocol + faults)
 fake-hw:
     {{ compose }} -f compose.yaml -f compose.fake-hw.yaml up --build
@@ -117,6 +121,10 @@ bench-spectrometer *args:
 # Rock 5B: build and run the stack with real hardware drivers (HAL=real), detached
 up:
     {{ hardware }} up -d --build
+
+# Rock 5B: like `up`, but the spectrometer is the Gaudi Labs USB camera kit instead of the Red Pitaya
+up-gaudi:
+    {{ hardware }} -f compose.gaudi.yaml up -d --build
 
 # Stop and remove the containers (data in $PLANKTOSENSE_DATA / ./data is kept)
 down:

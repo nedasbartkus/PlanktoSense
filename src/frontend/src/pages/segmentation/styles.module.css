@@ -1,0 +1,230 @@
+.segmentationPage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(20rem, 1fr);
+  align-items: start;
+  gap: 1rem;
+  color: #242424;
+  font-family: Roboto, Arial, sans-serif;
+}
+
+.inventory,
+.queue {
+  min-width: 0;
+}
+
+.panel {
+  overflow: hidden;
+  border: 1px solid #e0e0e0;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
+}
+
+.panel h2 {
+  margin: 0;
+  padding: 1rem;
+  border-bottom: 1px solid #e0e0e0;
+  color: #333;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.panelHeader h2 {
+  border-bottom: 0;
+}
+
+.refreshButton {
+  margin: 0 1rem 0 0;
+  padding: 0.35rem 0.85rem;
+  border: 1px solid #0a6eca;
+  border-radius: 5px;
+  background: #fff;
+  color: #0a6eca;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.refreshButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.selectionSummary {
+  margin: 0;
+  padding: 0.65rem 1rem;
+  background: #f5f8fb;
+  color: #536273;
+  font-size: 0.78rem;
+}
+
+.imagesError {
+  margin: 0;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid #e0e0e0;
+  color: #b42318;
+  font-size: 0.8rem;
+}
+
+.imagesWrap {
+  max-height: 28rem;
+  overflow-y: auto;
+}
+
+.imagesWrap th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+}
+
+.tableWrap .checkboxCell {
+  width: 2.5rem;
+  padding-right: 0.4rem;
+}
+
+.checkboxCell input {
+  margin: 0;
+  accent-color: #0a6eca;
+  cursor: pointer;
+}
+
+.selectedRow td {
+  background: #eaf3fc;
+}
+
+.emptyRow td {
+  color: #536273;
+  text-align: center;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.tableWrap table {
+  width: 100%;
+  min-width: 36rem;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.tableWrap th,
+.tableWrap td {
+  padding: 0.78rem 0.85rem;
+  border-bottom: 1px solid #e0e0e0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tableWrap th {
+  color: #666;
+  font-size: 0.73rem;
+  font-weight: 600;
+}
+
+.tableWrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.queue .tableWrap table {
+  min-width: 25rem;
+}
+
+.techniques {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  font-size: 0.85rem;
+}
+
+.techniques label {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  cursor: pointer;
+}
+
+.techniques input {
+  margin: 0;
+  accent-color: #0a6eca;
+}
+
+.queue .panel + .panel {
+  margin-top: 0.75rem;
+}
+
+.runner {
+  margin-top: 0.75rem;
+}
+
+.connection,
+.status,
+.error {
+  margin: 0 0 0.45rem;
+  font-size: 0.8rem;
+}
+
+.connection {
+  color: #536273;
+}
+
+.status {
+  color: #242424;
+}
+
+.error {
+  color: #b42318;
+}
+
+.actions {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid #0a6eca;
+  border-radius: 5px;
+}
+
+.actions button {
+  display: flex;
+  min-height: 2.8rem;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.stopButton {
+  background: #0a6eca;
+  color: #fff;
+}
+
+.startButton {
+  background: #fff;
+  color: #0a6eca;
+}
+
+@media (max-width: 900px) {
+  .segmentationPage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

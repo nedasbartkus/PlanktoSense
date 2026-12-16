@@ -1,7 +1,7 @@
 # Upstream PlanktoScope segmenter, containerised unchanged (code in segmenter/).
 # It uses the legacy paho client, configured with MQTT_HOSTNAME, and PLANKTOSCOPE_DATA_PATH.
 # Multi-arch (amd64/arm64): opencv-python-headless ships wheels for both.
-FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
 ENV PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \

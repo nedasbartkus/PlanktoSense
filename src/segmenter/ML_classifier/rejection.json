@@ -1,0 +1,52 @@
+{
+ "threshold": 0.7532,
+ "kept": 0.9000362406378353,
+ "acc_kept": 0.9814106435809677,
+ "acc_rejected": 0.6471299093655589,
+ "errors_removed": 0.6782810685249709,
+ "keep_target": 0.9,
+ "score": "max softmax of the single-pass class logits (bf16 GPU model)",
+ "per_source": {
+  "flowcamnet": {
+   "n": 5375,
+   "acc_all": 0.9086511627906977,
+   "rejected": 0.18381395348837204,
+   "acc_kept": 0.9676316389332118
+  },
+  "lensless": {
+   "n": 640,
+   "acc_all": 0.9984375,
+   "rejected": 0.004687499999999956,
+   "acc_kept": 1.0
+  },
+  "medplanktonset": {
+   "n": 4543,
+   "acc_all": 0.9905348888399735,
+   "rejected": 0.021791767554479424,
+   "acc_kept": 0.9966246624662466
+  },
+  "planktoscope": {
+   "n": 10407,
+   "acc_all": 0.9173633131546075,
+   "rejected": 0.15547227827423848,
+   "acc_kept": 0.9681419956764137
+  },
+  "syke_ifcb_2022": {
+   "n": 3745,
+   "acc_all": 0.9879839786381842,
+   "rejected": 0.02216288384512688,
+   "acc_kept": 0.9950846531949754
+  },
+  "whoi": {
+   "n": 8402,
+   "acc_all": 0.9664365627231611,
+   "rejected": 0.06177100690311832,
+   "acc_kept": 0.9874413294431054
+  }
+ },
+ "note": "Chosen on the Planktonzilla validation split. Re-check after INT8 conversion and on our own frames.",
+ "macro_f1_before": 0.9351573102999902,
+ "macro_f1_after": 0.9736778533344805,
+ "classes_worse": 13,
+ "classes": 279
+}

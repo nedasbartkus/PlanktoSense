@@ -1,4 +1,9 @@
-import { client, request, watch as watchTopic } from "../../../lib/mqtt.js"
+import {
+  client,
+  publish,
+  request,
+  watch as watchTopic,
+} from "../../../lib/mqtt.js"
 
 export { client }
 
@@ -8,6 +13,28 @@ export function startLight(config) {
 
 export function startBubbler(config) {
   return request("actuator/bubbler", { action: "on", ...config })
+}
+
+export function listSegmenterImages() {
+  return publish("segmenter/segment", { action: "list_images" }, {}, { qos: 1 })
+}
+
+// segmentationType: "classic" | "ML-segmentation" | "both"
+export function startSegmentation(imageIds, segmentationType) {
+  return publish(
+    "segmenter/segment",
+    {
+      action: "segment",
+      image_ids: imageIds,
+      settings: { segmentationType },
+    },
+    {},
+    { qos: 1 },
+  )
+}
+
+export function stopSegmentation() {
+  return publish("segmenter/segment", { action: "stop" }, {}, { qos: 1 })
 }
 
 export function watch(topic) {

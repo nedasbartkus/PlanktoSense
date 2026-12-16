@@ -20,7 +20,6 @@ from spectrometer.hal import SourceError
 from spectrometer.main import PREVIEW_POINTS, SpectrometerService, downsample
 from spectrometer.measurement import AcquisitionOptions
 from spectrometer.simulator import SimulatorConfig, SpectrumSimulator, scenario_config
-from spectrometer.sources.gaudi import GaudiLabsFrameSource
 from spectrometer.sources.redpitaya import RedPitayaFrameSource
 from spectrometer.sources.simulated import SimulatedFrameSource
 from spectrometer.storage import RetentionPolicy
@@ -257,16 +256,6 @@ async def test_link_errors_are_reported_and_retried(tmp_path):
     reply = await service.dispatch(TOPIC, {"action": "measure"})
     assert "not connected" in reply["error"]["message"]
     assert_clean(service, client)
-
-
-async def test_stub_source_reports_not_implemented(tmp_path):
-    service, client = await make_service(tmp_path, source=GaudiLabsFrameSource())
-    await dispatch(service, {"action": "start"})
-    deadline = time.monotonic() + 5
-    while client.payloads("status/spectrometer")[-1]["status"] != "error":
-        assert time.monotonic() < deadline
-        await asyncio.sleep(0.02)
-    assert "not implemented" in client.payloads("status/spectrometer")[-1]["detail"]
 
 
 async def test_live_preview_between_measurements(tmp_path):

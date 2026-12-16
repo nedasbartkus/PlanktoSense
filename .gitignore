@@ -16,9 +16,15 @@ src/broker/passwd
 src/broker/acl
 .env
 
+
 # Segmentation
 ML-training/data
 ML-training/old-runs
+ML-training/test_images
 ML-training/base-models
+ML-training/classification
 runs/
 models/
+
+# Gaudi test results copied from the Rock
+results-rock/

@@ -78,10 +78,18 @@ Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `j
    - It switches iptables to legacy *before* installing Docker, then installs Docker from Docker's apt repo with the compose and buildx plugins.
    - **Log out and back in afterwards** so the docker group membership applies.
 2. Point the data at the NVMe: `echo PLANKTOSENSE_DATA=/mnt/nvme/planktosense >> src/.env`.
-3. Uncomment the `devices:` you need in [`compose.hardware.yaml`](./src/compose.hardware.yaml). They're placeholders for UART (TMC2209), USB serial (PyroScience), FT232H, the camera and the NPU. No `privileged`.
+3. Configure the Rock-specific mappings in `src/.env` before using `compose.hardware.yaml`:
+   - The controller defaults match the tested wiring: the pump controller uses U1/J8 (TMC2209 address 1) and the focus motor uses U2/J9 (address 2). Override `PUMP_TMC2209_ADDRESS` or `FOCUS_TMC2209_ADDRESS` only if verified wiring differs.
+   - UART is `/dev/ttyS2` at 115200 baud on header pins 8/10. Disable the Rock 5B serial console on UART2 and verify the single-wire TX/RX resistor connection before enabling the motors.
+   - Verify each TMC2209 module's motor-current limit, enable state, and microstep configuration against the connected motor before issuing motion commands.
+   - The CAT4109 RGB PWM inputs use software PWM on the tested GPIO mapping: red `/dev/gpiochip1` line 31 (J3 pin 29), green `/dev/gpiochip1` line 15 (J3 pin 31), and blue `/dev/gpiochip3` line 7 (J3 pin 33). The bubbler uses `/dev/gpiochip3` line 15 for IN1 (GPIO3_B7) and line 16 for IN2 (GPIO3_C0); verify mappings with `gpioinfo`.
+   - The environmental pump uses `/dev/gpiochip3` line 17 (GPIO 113 / header pin 11). Override `ENV_PUMP_GPIOCHIP` or `ENV_PUMP_GPIO_LINE` if `gpioinfo` shows a different mapping.
+   - Override the LED mapping with `LED_GPIOCHIP_1`, `LED_GPIOCHIP_3`, and `LED_{RED,GREEN,BLUE}_GPIO_LINE` in `src/.env`. The LED software PWM defaults to 100 Hz; the bubbler uses 50 Hz software PWM.
 4. Run `just up`, which is `docker compose -f compose.yaml -f compose.hardware.yaml up -d --build`.
 
-With `HAL=real`, any device whose driver is still a stub publishes `status/<name>: {"status": "error", "detail": "not implemented: ..."}`, or replies with an error, and keeps running. The hardware image (`UV_GROUPS=hardware`) still lists Raspberry Pi libraries; replacing them is part of the Rock 5B TODOs. Factory init/reset seeds `calibration.json` from [`src/default-configs/calibration.json`](./src/default-configs/calibration.json) (upstream pixel-size defaults); those values still need validating for the Rock 5B camera.
+The motor controllers use the existing independent MQTT services; the TMC2209 UART is shared using a lock file under `/data`. TMC2209 moves are open-loop and time-based. In particular, focus has no STEP/DIR feedback or home/limit switches in the schematic, so timed travel is not a substitute for homing or mechanical safety stops. Python shutdown sends stop commands, but cannot guarantee a stop after a power loss or forced kill; use appropriate hardware safeguards.
+
+Verify that CAT4109 VDD and PWM logic thresholds are compatible: if VDD is 5 V, 3.3 V Rock GPIO may not meet the stated input high threshold without level shifting. Verify the bubbler motor supply is within the H34475 4–7 V range and the DRV8231A is rated for the pump current. No camera strobe is implemented: use the existing stop-flow capture sequence and let flow settle before capture. The real GPIO/PWM HALs fail clearly at startup if their required board mappings are missing. The upstream Raspberry Pi camera implementation remains unsupported on the Rock 5B and is not included in the Rock hardware dependency group.
 
 Cross-build arm64 images on a laptop with `just build-arm64` (needs docker buildx).
 

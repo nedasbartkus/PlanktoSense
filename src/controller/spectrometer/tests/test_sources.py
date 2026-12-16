@@ -107,13 +107,3 @@ def test_select_source(monkeypatch):
     monkeypatch.setenv("SPECTROMETER_SOURCE", "usb")
     with pytest.raises(ValueError, match="SPECTROMETER_SOURCE"):
         select_source()
-
-
-def test_gaudi_stub_raises_not_implemented():
-    g = GaudiLabsFrameSource()
-    g.open()
-    assert not g.info().connected and g.stats().link is LinkState.NOT_IMPLEMENTED
-    with pytest.raises(NotImplementedError):
-        g.apply_settings(AcquisitionSettings(1000, 0))
-    with pytest.raises(NotImplementedError):
-        g.read_frames(1, 0.1)

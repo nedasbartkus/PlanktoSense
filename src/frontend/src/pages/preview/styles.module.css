@@ -34,7 +34,8 @@
   box-shadow: 0 2px 3px rgba(0, 0, 0, 0.12);
 }
 
-.steps button {
+.steps button,
+.steps a {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -47,6 +48,7 @@
   font-size: 16px;
   font-weight: 400;
   white-space: nowrap;
+  text-decoration: none;
 }
 
 .steps button:disabled {
@@ -62,6 +64,25 @@
   background: #e0e0e0;
   color: #fff;
   font-size: 13px;
+}
+
+.steps a span {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e0e0e0;
+  color: #fff;
+  font-size: 13px;
+}
+
+.steps .nextStep {
+  color: #8a8a8a;
+}
+
+.steps a:hover {
+  color: #1976d2;
 }
 
 .steps .activeStep {

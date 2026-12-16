@@ -1,3 +1,4 @@
+import { For } from "solid-js"
 import "../index.css"
 import styles from "./PageLayout.module.css"
 
@@ -5,6 +6,7 @@ const links = [
   ["/", "Home"],
   ["/dashboard", "Dashboard"],
   ["/preview", "Preview"],
+  ["/segmentation", "Segmentation"],
   ["/spectrometer", "Spectrometer"],
   ["/data", "Data"],
   ["/calibration", "Calibration"],
@@ -14,6 +16,7 @@ const links = [
   ["/bookmarks", "Bookmarks"],
   ["/factory", "Factory"],
   ["/developer-mode", "Developer mode"],
+  ["/mechatronics", "Mechatronics"],
 ]
 
 export default function PageLayout(props) {
@@ -25,11 +28,13 @@ export default function PageLayout(props) {
         </a>
         <nav class={styles.nav} aria-label="Main navigation">
           <ul>
-            {links.map(([href, label]) => (
-              <li>
-                <a href={href}>{label}</a>
-              </li>
-            ))}
+            <For each={links}>
+              {([href, label]) => (
+                <li>
+                  <a href={href}>{label}</a>
+                </li>
+              )}
+            </For>
           </ul>
         </nav>
       </header>

@@ -77,6 +77,43 @@ channels:
     x-subscribers:
     - lib/scope.js
     - imager (_PumpClient waits for Done/Interrupted)
+  actuator_env_pump:
+    address: actuator/env-pump
+    summary: Environmental pump commands.
+    tags:
+    - name: planktosense
+    messages:
+      actuator_env_pump:
+        $ref: '#/components/messages/actuator_env_pump'
+    x-publishers:
+    - new clients
+    x-subscribers:
+    - env-pump
+  status_env_pump:
+    address: status/env-pump
+    summary: Environmental pump state.
+    tags:
+    - name: planktosense
+    messages:
+      status_env_pump:
+        $ref: '#/components/messages/status_env_pump'
+    x-publishers:
+    - env-pump
+    x-subscribers:
+    - new clients
+  health_env_pump:
+    address: health/env-pump
+    summary: Environmental pump liveness. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - env-pump
+    - mosquitto (Last Will)
+    x-subscribers:
+    - compose healthcheck
   health_pump:
     address: health/pump
     summary: Liveness of pump. Retained; broker publishes 'offline' as Last Will.
@@ -319,6 +356,18 @@ channels:
     - segmenter
     x-subscribers:
     - classifier (TODO)
+  status_segmenter_images:
+    address: status/segmenter/images
+    summary: Images in the database that can be segmented, reply to segmenter/segment list_images.
+    tags:
+    - name: planktosense
+    messages:
+      status_segmenter_images:
+        $ref: '#/components/messages/status_segmenter_images'
+    x-publishers:
+    - segmenter
+    x-subscribers:
+    - frontend
   status_segmenter_metric:
     address: status/segmenter/metric
     summary: Metrics of each object found (upstream).
@@ -779,7 +828,9 @@ channels:
     address: sensor/spectrometer
     summary: 'Commands to the Hamamatsu S11639-01 spectrometer read out by a Red Pitaya STEMlab 125-14 Gen 2.
       The FPGA sends acquisition data over Ethernet to the Rock 5B spectrometer service. Actions: start, stop,
-      status, calibrate, get-configuration, set-configuration, measure, capture-dark, capture-reference.'
+      status, calibrate, get-configuration, set-configuration, measure, capture-dark, capture-reference.
+      With SPECTROMETER_SOURCE=gaudi (Gaudi Labs fiber kit, USB camera fallback) also: start-live, stop-live,
+      auto-band, store-settings, reset-settings, list-measurements, export-csv.'
     tags:
     - name: planktosense
     messages:
@@ -880,7 +931,7 @@ channels:
     x-publishers:
     - spectrometer
     x-subscribers:
-    - frontend (TODO)
+    - frontend
   data_spectrometer_spectrum:
     address: data/spectrometer/spectrum
     summary: An averaged spectrum (one phase of a measurement) was stored. Metadata and file paths only; the
@@ -909,6 +960,32 @@ channels:
     x-subscribers:
     - recorder (measurement table)
     - frontend (TODO)
+  data_spectrometer_live:
+    address: data/spectrometer/live
+    summary: 'Gaudi Labs source only: live spectrum line at full sensor resolution while a live preview
+      is requested (start-live, auto-stops without a keep-alive). Never stored.'
+    tags:
+    - name: planktosense
+    messages:
+      data_spectrometer_live:
+        $ref: '#/components/messages/data_spectrometer_live'
+    x-publishers:
+    - spectrometer
+    x-subscribers:
+    - frontend
+  data_spectrometer_frame:
+    address: data/spectrometer/frame
+    summary: 'Gaudi Labs source only: JPEG crop of the camera image around the spectrum band, 1-2 fps, on
+      demand (start-live with frames). Up to 64 kB; every other spectrometer message stays below 16 kB.'
+    tags:
+    - name: planktosense
+    messages:
+      data_spectrometer_frame:
+        $ref: '#/components/messages/data_spectrometer_frame'
+    x-publishers:
+    - spectrometer
+    x-subscribers:
+    - frontend
   data_spectrometer_stats:
     address: data/spectrometer/stats
     summary: Spectrometer link and storage health (frame rate, dropped frames, overflows, link state, disk use).
@@ -935,6 +1012,29 @@ channels:
     tags:
     - name: planktosense
     messages: {}
+  stemlab_light_request:
+    address: actuator/stemlab-fpga/+/light
+    summary: 'Internal LED request from the spectrometer service to the STEMlab (Red Pitaya) app, one topic
+      per device ID (STEMLAB_FPGA_DEVICE_ID): request_id, light_channel (0-4); QoS 1, non-retained. Payloads
+      are documented in docs/services/spectrometer.md, not validated here.'
+    tags:
+    - name: planktosense
+    messages: {}
+    x-publishers:
+    - spectrometer (SPECTROMETER_LIGHT_CONTROL=1)
+    x-subscribers:
+    - STEMlab app
+  stemlab_light_ack:
+    address: status/stemlab-fpga/+/light
+    summary: 'Internal LED acknowledgement from the STEMlab app: matching request_id, ok, light_channel, optional
+      error; QoS 1, non-retained. The spectrometer subscribes with the wildcard.'
+    tags:
+    - name: planktosense
+    messages: {}
+    x-publishers:
+    - STEMlab app
+    x-subscribers:
+    - spectrometer (SPECTROMETER_LIGHT_CONTROL=1)
   sensor_metrics:
     address: sensor/metrics
     summary: Commands to the MQTT to Prometheus bridge.
@@ -1013,6 +1113,44 @@ operations:
     channel:
       $ref: '#/channels/health_pump'
     summary: pump sends health/pump
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  env_pump_receive_actuator_env_pump:
+    action: receive
+    channel:
+      $ref: '#/channels/actuator_env_pump'
+    summary: env-pump receives actuator/env-pump
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  env_pump_send_status_env_pump:
+    action: send
+    channel:
+      $ref: '#/channels/status_env_pump'
+    summary: env-pump sends status/env-pump
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  env_pump_send_health_env_pump:
+    action: send
+    channel:
+      $ref: '#/channels/health_env_pump'
+    summary: env-pump sends health/env-pump
     tags:
     - name: planktosense
     bindings:
@@ -1160,6 +1298,9 @@ operations:
       mqtt:
         qos: 1
         retain: true
+      mqtt:
+        qos: 1
+        retain: true
   imager_receive_imager_image:
     action: receive
     channel:
@@ -1236,6 +1377,17 @@ operations:
     bindings:
       mqtt:
         qos: 0
+        retain: false
+  segmenter_send_status_segmenter_images:
+    action: send
+    channel:
+      $ref: '#/channels/status_segmenter_images'
+    summary: segmenter sends status/segmenter/images
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
         retain: false
   segmenter_send_status_segmenter_metric:
     action: send
@@ -1851,6 +2003,28 @@ operations:
       mqtt:
         qos: 0
         retain: false
+  spectrometer_send_data_spectrometer_live:
+    action: send
+    channel:
+      $ref: '#/channels/data_spectrometer_live'
+    summary: spectrometer sends data/spectrometer/live
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
+  spectrometer_send_data_spectrometer_frame:
+    action: send
+    channel:
+      $ref: '#/channels/data_spectrometer_frame'
+    summary: spectrometer sends data/spectrometer/frame
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 0
+        retain: false
   spectrometer_send_data_spectrometer_stats:
     action: send
     channel:
@@ -1919,6 +2093,43 @@ components:
       - name: interrupted
         payload:
           status: Interrupted
+    actuator_env_pump:
+      name: actuator_env_pump
+      title: actuator/env-pump command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/actuator.env-pump.json
+      examples:
+      - name: run
+        payload:
+          action: run
+          direction: cw
+          speed: 1
+      - name: timed-run
+        payload:
+          action: run
+          direction: ccw
+          speed: 0.5
+          duration: 2
+      - name: stop
+        payload:
+          action: stop
+    status_env_pump:
+      name: status_env_pump
+      title: status/env-pump
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.env-pump.json
+      examples:
+      - name: started
+        payload:
+          status: Started
+          direction: cw
+          speed: 1
+          pulse_us: 500
+      - name: done
+        payload:
+          status: Done
     health:
       name: health
       title: health/<name>
@@ -1977,6 +2188,21 @@ components:
       - name: status
         payload:
           action: status
+      - name: flash
+        payload:
+          action: flash
+          red: 1
+          green: 0.25
+          blue: 0
+          duration: 0.1
+      - name: strobe
+        payload:
+          action: strobe
+          red: 0
+          green: 0
+          blue: 1
+          on_sec: 0.1
+          off_sec: 0.1
     actuator_light:
       name: actuator_light
       title: actuator/light command (PlanktoSense alias of `light`)
@@ -1988,6 +2214,20 @@ components:
         payload:
           action: 'on'
           value: 1
+      - name: set-rgb
+        payload:
+          action: set-rgb
+          red: 1
+          green: 0
+          blue: 0.25
+      - name: flash
+        payload:
+          action: flash
+          duration: 0.1
+      - name: strobe
+        payload:
+          action: strobe
+          cycles: 5
     status_light:
       name: status_light
       title: status/light (upstream)
@@ -1999,10 +2239,13 @@ components:
         payload:
           status: 'On'
           value: 0.5
+          mode: constant
       - name: 'off'
         payload:
           status: 'Off'
           value: 0
+          rgb: [0, 0, 0]
+          mode: "off"
     led_operating_time:
       name: led_operating_time
       title: led-operating-time (upstream, light -> backend)
@@ -2025,6 +2268,11 @@ components:
         payload:
           action: 'on'
           value: 0.4
+      - name: reverse
+        payload:
+          action: 'on'
+          value: 0.4
+          direction: BACKWARD
       - name: 'off'
         payload:
           action: 'off'
@@ -2039,6 +2287,10 @@ components:
         payload:
           status: 'On'
           value: 0.4
+          direction: FORWARD
+        payload:
+          status: 'Off'
+          speed: 0
     imager_image:
       name: imager_image
       title: imager/image command (upstream)
@@ -2148,6 +2400,21 @@ components:
       - name: object
         payload:
           object_id: '42'
+    status_segmenter_images:
+      name: status_segmenter_images
+      title: status/segmenter/images
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.segmenter.images.json
+      examples:
+      - name: images
+        payload:
+          images:
+          - image_id: 1
+            sample_id: 1
+            timestamp: '2026-01-01T12:00:00Z'
+            path_on_disk: img/sample_1/00001.jpg
+            file_type: jpg
     status_segmenter_metric:
       name: status_segmenter_metric
       title: status/segmenter/metric (upstream)
@@ -2593,6 +2860,62 @@ components:
           action: calibrate
           kind: chlorophyll
           path: /data/config/chl_fluorescence.json
+      - name: Gaudi - start or keep alive the live preview with the camera view
+        payload:
+          action: start-live
+          frames: true
+          timeout_s: 15
+      - name: Gaudi - stop the live preview
+        payload:
+          action: stop-live
+      - name: Gaudi - set band, extent, exposure and averaging
+        payload:
+          action: set-configuration
+          gaudi_rows:
+          - 352
+          - 372
+          gaudi_extent:
+          - 316
+          - 700
+          gaudi_channel: Y
+          gaudi_orientation: blue_left
+          integration_time_us: 56800
+          n_average: 16
+          live_filter: 0.5
+      - name: Gaudi - find the brightest band
+        payload:
+          action: auto-band
+      - name: Gaudi - store the settings
+        payload:
+          action: store-settings
+      - name: Gaudi - back to the default settings
+        payload:
+          action: reset-settings
+      - name: Gaudi - 2-point wavelength calibration (white LED, 2nd order)
+        payload:
+          action: calibrate
+          kind: wavelength
+          points:
+          - - 356.6
+            - 450
+          - - 1018.5
+            - 900
+          source: white LED 450 nm and its 2nd order
+      - name: Gaudi - capture a spectrum with a label
+        payload:
+          action: measure
+          label: torch on paper
+      - name: Gaudi - list stored captures
+        payload:
+          action: list-measurements
+          limit: 20
+      - name: Gaudi - CSV of a stored capture
+        payload:
+          action: export-csv
+          measurement_id: 20261215T170000Z-a1b2c3
+      - name: Gaudi - CSV of the live spectrum
+        payload:
+          action: export-csv
     status_spectrometer:
       name: status_spectrometer
       title: status/spectrometer
@@ -2781,6 +3104,78 @@ components:
           unit:
             chlorophyll: AU
           seq: 5
+    data_spectrometer_live:
+      name: data_spectrometer_live
+      title: data/spectrometer/live (Gaudi Labs live spectrum)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.spectrometer.live.json
+      examples:
+      - name: live line
+        payload:
+          t: '2026-12-15T17:00:01.000Z'
+          values:
+            counts:
+            - 130
+            - 131
+            - 2840
+            - 512
+            frame_counter: 421
+            integration_time_us: 56800
+            full_scale: 6630
+            pixel_saturation_level: 235
+            max_pixel: 118
+            saturated_pixels: 0
+            saturated_pct: 0.0
+            saturated: false
+            rows:
+            - 350
+            - 376
+            extent:
+            - 304
+            - 1046
+            filter: 0.5
+            measuring: false
+            wavelength_cal_version: gaudi-2pt-20261215T170136Z
+          unit:
+            counts: counts
+            integration_time_us: us
+            saturated_pct: '%'
+          seq: 12
+    data_spectrometer_frame:
+      name: data_spectrometer_frame
+      title: data/spectrometer/frame (Gaudi Labs camera view)
+      contentType: application/json
+      payload:
+        $ref: ./schemas/data.spectrometer.frame.json
+      examples:
+      - name: camera view
+        payload:
+          t: '2026-12-15T17:00:01.000Z'
+          values:
+            jpeg: /9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8U
+            scale: 1
+            width: 1280
+            height: 126
+            row0: 300
+            frame_width: 1280
+            frame_height: 800
+            rows:
+            - 350
+            - 376
+            extent:
+            - 304
+            - 1046
+            orientation: blue_left
+            channel: Y
+            frame_counter: 421
+            integration_time_us: 56800
+            max_pixel: 118
+            saturated_pct: 0.0
+          unit:
+            integration_time_us: us
+            saturated_pct: '%'
+          seq: 6
     data_spectrometer_stats:
       name: data_spectrometer_stats
       title: data/spectrometer/stats
