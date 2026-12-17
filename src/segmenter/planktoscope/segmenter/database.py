@@ -60,17 +60,76 @@ def get_images(db_path, image_ids, data_path):
     return rows
 
 
-def replace_objects(db_path, image_id, objects):
-    """Replace the `object` rows of one image.
+def clear_objects(db_path, image_ids):
+    """Delete the objects (and their predictions) of the given images, before a new segmentation."""
+    ids = sorted({int(i) for i in image_ids})
+    if not ids:
+        return
+    marks = ",".join("?" * len(ids))
+    with closing(sqlite3.connect(db_path, timeout=10)) as con, con:
+        con.execute("PRAGMA foreign_keys = ON")
+        con.execute(
+            f"DELETE FROM prediction WHERE object_id IN"
+            f" (SELECT object_id FROM object WHERE image_id IN ({marks}))",
+            ids,
+        )
+        con.execute(f"DELETE FROM object WHERE image_id IN ({marks})", ids)
 
-    objects: list of (bbox_x, bbox_y, bbox_w, bbox_h, path_on_disk). Re-running a segmentation
-    replaces the previous rows (and their predictions) instead of duplicating them.
+
+def get_objects(db_path, image_ids, data_path):
+    """Objects of the given images: object_id, image_id, bbox and the crop's full `path`."""
+    ids = sorted({int(i) for i in image_ids})
+    if not ids:
+        return []
+    marks = ",".join("?" * len(ids))
+    with closing(_connect(db_path)) as con:
+        rows = [
+            dict(row)
+            for row in con.execute(
+                "SELECT object_id, image_id, bbox_x, bbox_y, bbox_w, bbox_h, path_on_disk"
+                f" FROM object WHERE image_id IN ({marks}) ORDER BY image_id, object_id",
+                ids,
+            )
+        ]
+    for row in rows:
+        row["path"] = resolve_image_path(row["path_on_disk"], data_path)
+    return rows
+
+
+def add_predictions(db_path, predictions):
+    """Store predictions: list of (object_id, species, confidence, model_name, model_version).
+
+    An earlier prediction of the same model for the same object is replaced.
+    """
+    with closing(sqlite3.connect(db_path, timeout=10)) as con, con:
+        con.execute("PRAGMA foreign_keys = ON")
+        con.executemany(
+            "DELETE FROM prediction WHERE object_id = ? AND model_name = ?",
+            [(p[0], p[3]) for p in predictions],
+        )
+        con.executemany(
+            "INSERT INTO prediction (object_id, predicted_plankton_species,"
+            " prediction_confidence, model_name, model_version) VALUES (?, ?, ?, ?, ?)",
+            predictions,
+        )
+    return len(predictions)
+
+
+def replace_objects(db_path, image_id, objects, replace=True):
+    """Store the `object` rows of one image.
+
+    objects: list of (bbox_x, bbox_y, bbox_w, bbox_h, path_on_disk). With replace=True (default),
+    re-running a segmentation replaces the previous rows (and their predictions) instead of
+    duplicating them. With replace=False the rows are only appended.
     """
     with closing(sqlite3.connect(db_path, timeout=10)) as con, con:  # `con` = transaction
         con.execute("PRAGMA foreign_keys = ON")
-        old = [
-            r[0] for r in con.execute("SELECT object_id FROM object WHERE image_id = ?", (image_id,))
-        ]
+        old = []
+        if replace:
+            old = [
+                r[0]
+                for r in con.execute("SELECT object_id FROM object WHERE image_id = ?", (image_id,))
+            ]
         if old:
             marks = ",".join("?" * len(old))
             con.execute(f"DELETE FROM prediction WHERE object_id IN ({marks})", old)

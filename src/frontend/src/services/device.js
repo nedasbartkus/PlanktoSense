@@ -20,13 +20,13 @@ export function listSegmenterImages() {
 }
 
 // segmentationType: "classic" | "ML-segmentation" | "both"
-export function startSegmentation(imageIds, segmentationType) {
+export function startSegmentation(imageIds, segmentationType, classify = false) {
   return publish(
     "segmenter/segment",
     {
       action: "segment",
       image_ids: imageIds,
-      settings: { segmentationType },
+      settings: { segmentationType, classify },
     },
     {},
     { qos: 1 },

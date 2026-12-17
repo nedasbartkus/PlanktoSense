@@ -5,7 +5,7 @@ import numpy as np
 from rknnlite.api import RKNNLite
 
 MODEL_PATH = os.environ.get(
-    "ML_SEGMENTER_MODEL", os.path.join(os.path.dirname(__file__), "PlanktoSeg-v1.rknn")
+    "ML_SEGMENTER_MODEL", os.path.join(os.path.dirname(__file__), "PlanktoSeg-v1.rknn") # .onnx on PC, .rknn on Rock
 )
 
 

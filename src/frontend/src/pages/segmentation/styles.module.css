@@ -186,6 +186,20 @@
   color: #b42318;
 }
 
+.classify {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.classify input {
+  margin: 0;
+  accent-color: #0a6eca;
+}
+
 .actions {
   display: flex;
   overflow: hidden;
