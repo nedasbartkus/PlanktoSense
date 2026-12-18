@@ -98,11 +98,29 @@ ci: base setup setup-dev test-upstream format setup setup-dev
 compose := "docker compose"
 hardware := "docker compose -f compose.yaml -f compose.hardware.yaml"
 
-# Laptop: build and run the whole stack with mock hardware (foreground, Ctrl-C to stop)
-mock:
-    {{ compose }} up --build
+# Gaudi Labs USB camera kit: `just mock` / `just up` use it as the spectrometer whenever it is
+# plugged in (compose.gaudi.yaml), else the simulator (laptop) / Red Pitaya (Rock).
+# GAUDI=0 forces the old source even with the camera plugged in.
+gaudi_device := env("GAUDI_DEVICE", "/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0")
+use_gaudi := if env("GAUDI", "auto") == "0" { "false" } else { path_exists(gaudi_device) }
+gaudi_file := if use_gaudi == "true" { "-f compose.gaudi.yaml" } else { "" }
 
-# Laptop: like `mock`, but the spectrometer is the Gaudi Labs USB camera kit (plug it in first)
+# ESP32-S3 controller board: `just up` adds its UART <-> MQTT bridge (compose.esp32.yaml) only when
+# the serial device exists, so an unplugged board doesn't stop the stack. ESP32=0 skips it.
+# Reads .env (dotenv-load), so ESP32_SERIAL_DEVICE / GAUDI_DEVICE set there count here too.
+set dotenv-load
+
+esp32_device := env("ESP32_SERIAL_DEVICE", "/dev/ttyACM0")
+use_esp32 := if env("ESP32", "auto") == "0" { "false" } else { path_exists(esp32_device) }
+esp32_file := if use_esp32 == "true" { "-f compose.esp32.yaml" } else { "" }
+
+# Laptop: build and run the whole stack with mock hardware (foreground, Ctrl-C to stop).
+# Spectrometer: the Gaudi Labs camera if plugged in, else the simulator.
+mock:
+    @echo "spectrometer: {{ if use_gaudi == 'true' { 'Gaudi Labs camera (' + gaudi_device + ')' } else { 'simulator' } }}"
+    {{ compose }} -f compose.yaml {{ gaudi_file }} up --build
+
+# Laptop: like `mock`, but always the Gaudi Labs camera (fails if it is not plugged in)
 mock-gaudi:
     {{ compose }} -f compose.yaml -f compose.gaudi.yaml up --build
 
@@ -118,13 +136,17 @@ fake-redpitaya *args:
 bench-spectrometer *args:
     cd controller && uv run --no-default-groups python -m spectrometer.bench {{ args }}
 
-# Rock 5B: build and run the stack with real hardware drivers (HAL=real), detached
+# Rock 5B: build and run the stack with real hardware drivers (HAL=real), detached.
+# Spectrometer: the Gaudi Labs camera if plugged in, else the Red Pitaya.
+# ESP32 bridge: only if the board is plugged in.
 up:
-    {{ hardware }} up -d --build
+    @echo "spectrometer: {{ if use_gaudi == 'true' { 'Gaudi Labs camera (' + gaudi_device + ')' } else { 'Red Pitaya' } }}"
+    @echo "esp32-bridge: {{ if use_esp32 == 'true' { esp32_device } else { 'skipped (' + esp32_device + ' not found)' } }}"
+    {{ hardware }} {{ gaudi_file }} {{ esp32_file }} up -d --build
 
-# Rock 5B: like `up`, but the spectrometer is the Gaudi Labs USB camera kit instead of the Red Pitaya
+# Rock 5B: like `up`, but always the Gaudi Labs camera (fails if it is not plugged in)
 up-gaudi:
-    {{ hardware }} -f compose.gaudi.yaml up -d --build
+    {{ hardware }} -f compose.gaudi.yaml {{ esp32_file }} up -d --build
 
 # Stop and remove the containers (data in $PLANKTOSENSE_DATA / ./data is kept)
 down:

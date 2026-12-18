@@ -236,11 +236,15 @@ The spectrometer page (`/spectrometer`) has the camera view with a draggable ban
 the plot (pixel/nm, peaks, colour scale, crop, y max, saturation warning), the calibration panel
 (click peaks, presets), captures with CSV export, and Store settings / Reset default.
 
-Run it from `src/`, with the camera plugged in, then open http://localhost:3000/spectrometer:
+Run it from `src/`, with the camera plugged in, then open http://localhost:3000/spectrometer.
+`just mock` and `just up` pick the camera automatically when its by-id path
+(`GAUDI_DEVICE`) exists, and print which spectrometer source they use:
 
 ```sh
-just mock-gaudi    # laptop: the mock stack, spectrometer on the camera (compose.gaudi.yaml)
-just up-gaudi      # Rock: the hardware stack, spectrometer on the camera instead of the Red Pitaya (untested)
+just mock          # laptop: camera if plugged in, else the simulator
+just up            # Rock: camera if plugged in, else the Red Pitaya (camera on the Rock: untested)
+just mock-gaudi    # / just up-gaudi: always the camera (fail if it is not plugged in)
+GAUDI=0 just up    # ignore a plugged-in camera: simulator / Red Pitaya
 ```
 
 While working on the service or the page, run them outside Docker instead (hot reload, direct

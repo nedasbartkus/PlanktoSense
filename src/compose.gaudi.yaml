@@ -3,6 +3,8 @@
 #   laptop: docker compose -f compose.yaml -f compose.gaudi.yaml up --build                 (just mock-gaudi)
 #   Rock:   docker compose -f compose.yaml -f compose.hardware.yaml -f compose.gaudi.yaml up -d --build
 #                                                                                           (just up-gaudi)
+# `just mock` / `just up` add this file by themselves when the camera's by-id path exists
+# (GAUDI=0 to skip it).
 # Then open http://localhost:3000/spectrometer (on the Rock: http://<rock>:3000/spectrometer).
 #
 # Stored settings and calibrations land in /data/config/ (./data/config/ on the laptop, the
