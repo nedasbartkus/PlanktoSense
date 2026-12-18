@@ -84,6 +84,9 @@ T = TypeVar("T")
 #: switched for recordings yet (0 = all off); choose the channel and switch it through the
 #: STEMlab like a measurement phase once the LED integration is decided.
 RECORD_LIGHT_CHANNEL = 0
+#: How long record-start waits for the source to run with the recording settings. A camera
+#: that was idle (Gaudi) is opened first, which can take seconds on the Rock.
+RECORD_APPLY_TIMEOUT_S = 15.0
 #: Longest a spectrometer snapshot (``record-start`` with ``snapshot``) waits for its frames.
 SNAPSHOT_TIMEOUT_S = 60.0
 
@@ -829,7 +832,7 @@ class SpectrometerService(SensorService):
 
     def _record_apply(self, settings: AcquisitionSettings) -> int:
         self.hal.start_stream()
-        return self.hal.apply_settings(settings)
+        return self.hal.apply_settings(settings, RECORD_APPLY_TIMEOUT_S)
 
     def _record_blocking(self, run: RecordingRun) -> None:
         """Worker thread: read frames into the CSV until stopped (or the snapshot is done)."""

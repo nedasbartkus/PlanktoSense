@@ -23,11 +23,17 @@ services:
       SPECTROMETER_LIGHT_CONTROL: "0" # no LED control: the lamp is switched by hand
       # Always the by-id path: /dev/videoN changes between machines and replugs
       # (on the Rock /dev/video0 is rk_hdmirx).
-      GAUDI_DEVICE: ${GAUDI_DEVICE:-/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0}
+      # The host's /dev, seen at /host/dev (below): the by-id link always names the current node.
+      GAUDI_DEVICE: /host${GAUDI_DEVICE:-/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0}
       AUTOSTART: "0"
       SPECTRUM_STORE: npz # raw chunks are for the Red Pitaya line stream
-    devices:
-      # Docker resolves the by-id link on the host when the container starts: plug the camera
-      # in first. If it is replugged and gets another /dev/videoN, restart the container
-      # (`docker compose restart spectrometer`). The container runs as root, so no video group.
-      - ${GAUDI_DEVICE:-/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0}:${GAUDI_DEVICE:-/dev/v4l/by-id/usb-Suyin_HD_Camera_200910120001-video-index0}
+    # The host's /dev read-only at /host/dev instead of one `devices:` entry. A single device is
+    # resolved once, when the container is created: after a USB drop-out or a replug the camera
+    # comes back as another /dev/videoN and the container could not open it any more. With the
+    # live /dev the by-id link (relative, ../../videoN) follows the camera, and the Gaudi source
+    # reopens it by itself. The cgroup rule allows opening video4linux devices (major 81) only.
+    # The container runs as root, so no video group.
+    volumes:
+      - /dev:/host/dev:ro
+    device_cgroup_rules:
+      - "c 81:* rmw"

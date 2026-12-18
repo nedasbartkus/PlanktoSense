@@ -17,7 +17,7 @@ x-python-service: &python-service
     TZ: UTC
   volumes:
     # Host path for measurements, images, spectra and the SQLite database. On the Rock 5B
-    # point PLANKTOSENSE_DATA at the NVMe SSD mount (e.g. PLANKTOSENSE_DATA=/mnt/nvme/planktosense).
+    # point PLANKTOSENSE_DATA at the NVMe SSD mount (PLANKTOSENSE_DATA=/mnt/ssd/planktosense; never the SD card).
     - ${PLANKTOSENSE_DATA:-./data}:/data
   stop_grace_period: 15s
   logging: &logging

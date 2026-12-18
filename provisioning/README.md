@@ -41,8 +41,8 @@ The stack runs in Docker-compose on a Radxa Rock 5B (Radxa Debian bookworm, arm6
 6. Mount NVMe SSD (optional, for persistent data):
 
    ```bash
-   sudo mkdir -p /mnt/nvme/planktosense && sudo chown "$USER" /mnt/nvme/planktosense
-   echo 'PLANKTOSENSE_DATA=/mnt/nvme/planktosense' >> .env    # in src/
+   sudo mkdir -p /mnt/ssd/planktosense && sudo chown "$USER" /mnt/ssd/planktosense   # NVMe SSD, not the SD card
+   echo 'PLANKTOSENSE_DATA=/mnt/ssd/planktosense' >> .env    # in src/
    ```
 
 7. In src/: just up (real hardware) or `just mock` (mock data)

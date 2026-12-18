@@ -300,6 +300,15 @@ export default function CameraLive(props) {
   const camera = () => metrics()?.camera
   const modes = () => camera()?.modes ?? []
   const modeFor = (key) => modes().find((mode) => sizeKey(mode.size) === key)
+  // Option lists as size strings ("4056x3040"): the status poll (every 0.8 s) returns new mode
+  // objects each time, which made <For> rebuild every <option> and the browser then showed the
+  // first one (1332x990) whatever was chosen. Strings compare equal, so the options stay.
+  const modeKeys = () => modes().map((mode) => sizeKey(mode.size))
+  const streamKeys = () =>
+    streamSizes(
+      parseSize(cfgSensor() || sizeKey(camera()?.sensor)),
+      camera()?.stream,
+    ).map(sizeKey)
 
   function editConfig(setter) {
     return (event) => {
@@ -776,10 +785,10 @@ export default function CameraLive(props) {
               <label>
                 Sensor mode
                 <select value={cfgSensor()} onChange={chooseSensor}>
-                  <For each={modes()}>
-                    {(mode) => (
-                      <option value={sizeKey(mode.size)}>
-                        {mode.size[0]}×{mode.size[1]} · max {mode.max_fps} fps
+                  <For each={modeKeys()}>
+                    {(key) => (
+                      <option value={key} selected={key === cfgSensor()}>
+                        {key.replace("x", "×")} · max {modeFor(key)?.max_fps} fps
                       </option>
                     )}
                   </For>
@@ -788,15 +797,10 @@ export default function CameraLive(props) {
               <label>
                 Stream size
                 <select value={cfgStream()} onChange={editConfig(setCfgStream)}>
-                  <For
-                    each={streamSizes(
-                      parseSize(cfgSensor() || sizeKey(camera().sensor)),
-                      camera().stream,
-                    )}
-                  >
-                    {(size) => (
-                      <option value={sizeKey(size)}>
-                        {size[0]}×{size[1]}
+                  <For each={streamKeys()}>
+                    {(key) => (
+                      <option value={key} selected={key === cfgStream()}>
+                        {key.replace("x", "×")}
                       </option>
                     )}
                   </For>

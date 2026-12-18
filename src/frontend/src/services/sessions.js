@@ -9,7 +9,12 @@ export const GROUPS = [
 ]
 
 export function sessionUrl(path) {
-  return makeUrl(`/sessions/api${path}`).toString()
+  // makeUrl sets the URL's pathname, which would encode a "?" as %3F: give it the path only
+  // and set the query separately.
+  const [pathname, query = ""] = path.split("?", 2)
+  const url = makeUrl(`/sessions/api${pathname}`)
+  url.search = query
+  return url.toString()
 }
 
 export async function sessionApi(path, options) {

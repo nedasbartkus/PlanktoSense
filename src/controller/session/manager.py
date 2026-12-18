@@ -272,7 +272,7 @@ class SessionManager:
                         "t0": t0,
                         "interval_s": 0.1,
                     },
-                    10.0,
+                    25.0,  # the spectrometer may need to open its camera first (up to 15 s)
                 )
                 meta["spectrometer"] = {"recording": True, "interval_s": 0.1, **_pick(reply)}
             except Exception as exc:

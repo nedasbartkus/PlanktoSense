@@ -18,7 +18,7 @@ Code: [`controller/session/`](../../controller/session). [`main.py`](../../contr
 
 ## What gets saved
 
-`/data/sessions/<id>/` (on the Rock: `/mnt/nvme/planktosense/sessions/`). `<id>` is `rec-YYYYmmdd-HHMMSS` or `snap-YYYYmmdd-HHMMSS` (UTC).
+`/data/sessions/<id>/` (on the Rock: `/mnt/ssd/planktosense/sessions/`, the NVMe SSD). `<id>` is `rec-YYYYmmdd-HHMMSS` or `snap-YYYYmmdd-HHMMSS` (UTC).
 
 | File | Recording | Snapshot |
 |---|---|---|
