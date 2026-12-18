@@ -155,11 +155,13 @@ def test_next_ev(status, ev, expected):
     assert cv.next_ev(status, ev) == expected
 
 
-def test_recorder_cmd_and_idle_stop():
-    rec = cv.Recorder("/tmp", "http://pi/stream.mjpg")
-    cmd = rec.ffmpeg_cmd("/tmp/x.mp4")
-    assert cmd[cmd.index("-i") + 1] == "http://pi/stream.mjpg" and cmd[-1] == "/tmp/x.mp4"
-    assert rec.stop()["ok"] is False
+def test_snapshot_dir(monkeypatch, tmp_path):
+    monkeypatch.setattr(cv, "DATA_ROOT", str(tmp_path))
+    monkeypatch.setattr(cv, "SAVE_DIR", "/default")
+    assert cv.snapshot_dir({}) == "/default"
+    assert cv.snapshot_dir({"dir": "sessions/s1/images"}) == str(tmp_path / "sessions/s1/images")
+    with pytest.raises(ValueError):
+        cv.snapshot_dir({"dir": "../escape"})
 
 
 # --------------------------------------------------------------------------- end to end
@@ -301,7 +303,7 @@ def test_view_and_misc(viewer):
     assert call(f"{url}/api/cam/config", "POST", {})[0] == 400
     code, _, body = call(f"{url}/api/cam/config")
     assert code == 200 and json.loads(body)["camera_fps"] == 3.0
-    assert call(f"{url}/api/record/status")[0] == 200
+    assert call(f"{url}/api/record/status")[0] == 404  # recording moved to the session service
     assert call(f"{url}/healthz")[0] == 200
     assert call(f"{url}/nope")[0] == 404
     assert call(f"{url}/frame.jpg", "OPTIONS")[0] == 204

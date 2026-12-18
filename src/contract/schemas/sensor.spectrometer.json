@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://planktosense.local/schemas/sensor.spectrometer.json",
   "title": "sensor/spectrometer command",
-  "description": "Commands to the spectrometer service. Parameters are top-level keys (like every sensor/<name> command). Unknown keys are rejected. The actions start-live, stop-live, auto-band, store-settings, reset-settings, list-measurements and export-csv, and the gaudi_* / live_filter / label / points parameters, exist only with the Gaudi Labs source (SPECTROMETER_SOURCE=gaudi).",
+  "description": "Commands to the spectrometer service. Parameters are top-level keys (like every sensor/<name> command). Unknown keys are rejected. The actions start-live, stop-live, auto-band, store-settings, reset-settings, list-measurements and export-csv, and the gaudi_* / live_filter / label / points parameters, exist only with the Gaudi Labs source (SPECTROMETER_SOURCE=gaudi). record-start / record-stop (every source) record averaged spectra into a session folder; sent by the session service.",
   "type": "object",
   "required": [
     "action"
@@ -25,7 +25,9 @@
         "store-settings",
         "reset-settings",
         "list-measurements",
-        "export-csv"
+        "export-csv",
+        "record-start",
+        "record-stop"
       ]
     },
     "sample_interval": {
@@ -208,6 +210,26 @@
       "minimum": 1,
       "maximum": 100,
       "description": "list-measurements: newest N stored captures (default 20)."
+    },
+    "dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "record-start: session folder for spectrometer.csv / spectrometer.json; absolute or relative to the data volume (/data), and inside it."
+    },
+    "snapshot": {
+      "type": "boolean",
+      "description": "record-start: write one row of n_average frames and reply when it is written, instead of recording until record-stop."
+    },
+    "interval_s": {
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 60,
+      "description": "record-start: time bin per CSV row in s (default 0.1 = 10 rows/s)."
+    },
+    "t0": {
+      "type": "number",
+      "minimum": 0,
+      "description": "record-start: session start (Unix s); t_rel_s in the CSV counts from it."
     }
   },
   "additionalProperties": false,
@@ -235,6 +257,20 @@
               "points"
             ]
           }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "record-start"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "dir"
         ]
       }
     }

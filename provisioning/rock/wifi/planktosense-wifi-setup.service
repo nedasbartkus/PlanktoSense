@@ -1,0 +1,13 @@
+# On demand (UI "Wi-Fi setup" button, or `systemctl start planktosense-wifi-setup`): open the
+# setup hotspot now. Stops the fallback watcher while it runs and starts it again afterwards
+# if it is enabled.
+[Unit]
+Description=PlanktoSense: open the Wi-Fi setup hotspot now
+After=NetworkManager.service
+Wants=NetworkManager.service
+Conflicts=planktosense-wifi-fallback.service
+
+[Service]
+Type=simple
+ExecStart=/opt/planktosense/bin/planktosense-wifi-setup.sh now
+ExecStopPost=/bin/sh -c 'systemctl is-enabled -q planktosense-wifi-fallback.service && systemctl start --no-block planktosense-wifi-fallback.service || true'

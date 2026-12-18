@@ -77,7 +77,7 @@ Stop with `just down`. Follow logs with `just logs [service]`. Run tests with `j
 1. Run `./provisioning/setup.sh`.
    - It switches iptables to legacy *before* installing Docker, then installs Docker from Docker's apt repo with the compose and buildx plugins.
    - **Log out and back in afterwards** so the docker group membership applies.
-2. Point the data at the NVMe: `echo PLANKTOSENSE_DATA=/mnt/nvme/planktosense >> src/.env`.
+2. Point the data at the NVMe: `echo PLANKTOSENSE_DATA=/mnt/ssd/planktosense >> src/.env` (`/mnt/ssd` is the NVMe SSD, `nvme0n1p1`; never keep data on the SD card).
 3. Configure the Rock-specific mappings in `src/.env` before using `compose.hardware.yaml`:
    - The controller defaults match the tested wiring: the pump controller uses U1/J8 (TMC2209 address 1) and the focus motor uses U2/J9 (address 2). Override `PUMP_TMC2209_ADDRESS` or `FOCUS_TMC2209_ADDRESS` only if verified wiring differs.
    - UART is `/dev/ttyS2` at 115200 baud on header pins 8/10. Disable the Rock 5B serial console on UART2 and verify the single-wire TX/RX resistor connection before enabling the motors.

@@ -16,11 +16,13 @@ re-exposes them for the preview page (frontend/src/pages/preview/CameraLive.jsx,
   GET  /api/cam/config       Pi /config: sensor mode, stream size, camera and stream fps, modes
   POST /api/cam/config       {"sensor", "stream", "camera_fps", "stream_fps"} -> Pi /config
   POST /api/cam/auto-ev      step the Pi EV until highlights stop clipping
-  POST /save-frame           full-resolution snapshot on the Pi (JPEG + DNG), copied here
-  GET  /api/record/status    recording state
-  POST /api/record/start     record the Pi stream to H.264 MP4 with ffmpeg
-  POST /api/record/stop
+  POST /save-frame           full-resolution snapshot on the Pi (JPEG + DNG), copied here;
+                             {"dir": "sessions/<id>/images"} saves into that folder of /data
   GET  /healthz              liveness of this service (not of the Pi)
+
+Recording is done by the session service (controller/session): it pulls /frame.jpg like the
+preview page and saves every frame, next to the spectrometer data. The old ffmpeg MP4
+recording is gone.
 
 Latency: a plain MJPEG proxy never drops frames, so a client slower than the camera (a laptop
 on wifi) falls behind by every socket buffer on the way: seconds of video. Here one reader
@@ -37,14 +39,12 @@ import shutil
 import signal
 import socket
 import struct
-import subprocess
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
-from datetime import datetime
 from types import FrameType
 from typing import Any
 
@@ -54,6 +54,8 @@ PLANKTOCAM_URL = os.environ.get("PLANKTOCAM_URL", "http://10.55.0.2").rstrip("/"
 PI_STREAM_URL = f"{PLANKTOCAM_URL}/stream.mjpg"
 PORT = int(os.environ.get("CAMVIEWER_PORT", "8080"))
 SAVE_DIR = os.environ.get("CAMVIEWER_SAVE_DIR", "/data/planktocam")
+#: /save-frame {"dir"} must be inside this directory (the data volume).
+DATA_ROOT = os.environ.get("PLANKTOSENSE_DATA_PATH", "/data")
 
 SOI = b"\xff\xd8"  # JPEG start-of-image marker
 EOI = b"\xff\xd9"  # JPEG end-of-image marker
@@ -490,102 +492,16 @@ def save_snapshot(save_dir: str) -> Json:
         snapshot_lock.release()
 
 
-# --------------------------------------------------------------------------- recording
-
-
-class Recorder:
-    """One ffmpeg process at a time, recording the Pi stream to an H.264 MP4."""
-
-    def __init__(self, save_dir: str, stream_url: str) -> None:
-        self.save_dir = save_dir
-        self.stream_url = stream_url
-        self._lock = threading.Lock()
-        self._proc: subprocess.Popen[str] | None = None
-        self._file: str | None = None
-        self._started_at: float | None = None
-
-    def ffmpeg_cmd(self, path: str) -> list[str]:
-        return [
-            "ffmpeg",
-            "-hide_banner",
-            "-loglevel", "error",
-            "-use_wallclock_as_timestamps", "1",
-            "-f", "mjpeg",
-            "-i", self.stream_url,
-            "-c:v", "libx264",
-            "-preset", "ultrafast",
-            "-crf", "22",
-            "-pix_fmt", "yuv420p",
-            "-movflags", "+faststart",
-            path,
-        ]  # fmt: skip
-
-    def status(self) -> Json:
-        with self._lock:
-            if self._proc is not None and self._proc.poll() is None:
-                elapsed = round(time.time() - (self._started_at or time.time()), 1)
-                return {"recording": True, "file": self._file, "elapsed": elapsed}
-            self._proc = None
-            return {"recording": False, "file": self._file}
-
-    def start(self) -> Json:
-        with self._lock:
-            if self._proc is not None and self._proc.poll() is None:
-                return {
-                    "ok": False,
-                    "error": f"Already recording to {self._file}",
-                    "recording": True,
-                }
-            os.makedirs(self.save_dir, exist_ok=True)
-            path = os.path.join(
-                self.save_dir, f"video_{datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4"
-            )
-            try:
-                proc = subprocess.Popen(
-                    self.ffmpeg_cmd(path),
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                )
-            except FileNotFoundError:
-                return {"ok": False, "error": "ffmpeg is not installed in this image"}
-            except Exception as exc:
-                return {"ok": False, "error": str(exc)}
-
-            time.sleep(0.4)
-            if proc.poll() is not None:
-                err = (proc.stderr.read() if proc.stderr else "").strip()
-                return {"ok": False, "error": err or "ffmpeg failed to start"}
-
-            self._proc = proc
-            self._file = path
-            self._started_at = time.time()
-            logger.info(f"recording to {path}")
-            return {"ok": True, "recording": True, "file": path}
-
-    def stop(self) -> Json:
-        with self._lock:
-            proc = self._proc
-            if proc is None or proc.poll() is not None:
-                self._proc = None
-                return {"ok": False, "error": "No active recording", "recording": False}
-            saved = self._file
-            try:
-                # SIGINT lets ffmpeg write the MP4 index (moov atom); a killed file is unplayable.
-                proc.send_signal(signal.SIGINT)
-                proc.wait(timeout=8)
-            except subprocess.TimeoutExpired:
-                proc.terminate()
-                proc.wait(timeout=3)
-            finally:
-                self._proc = None
-                self._started_at = None
-            logger.info(f"recording saved to {saved}")
-            return {"ok": True, "recording": False, "file": saved}
-
-
-recorder = Recorder(SAVE_DIR, PI_STREAM_URL)
+def snapshot_dir(data: Json) -> str:
+    """Folder for a /save-frame request: SAVE_DIR, or {"dir"} inside DATA_ROOT."""
+    rel = data.get("dir")
+    if not rel:
+        return SAVE_DIR
+    root = os.path.realpath(DATA_ROOT)
+    path = os.path.realpath(os.path.join(root, str(rel)))
+    if path != root and not path.startswith(root + os.sep):
+        raise ValueError(f"dir must be inside {root}")
+    return path
 
 
 # --------------------------------------------------------------------------- HTTP server
@@ -649,8 +565,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_json(200, pi_get_json("/config"))
             except Exception as exc:
                 self.send_json(502, {"error": str(exc)})
-        elif path == "/api/record/status":
-            self.send_json(200, recorder.status())
         elif path == "/healthz":
             self.send_json(200, {"ok": True})
         else:
@@ -660,7 +574,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/save-frame":
             try:
-                res = save_snapshot(SAVE_DIR)
+                save_dir = snapshot_dir(self.read_json_body())
+            except (ValueError, TypeError) as exc:
+                self.send_json(400, {"ok": False, "error": str(exc)})
+                return
+            try:
+                res = save_snapshot(save_dir)
                 self.send_json(200 if res["ok"] else 409, res)
             except Exception as exc:
                 self.send_json(502, {"ok": False, "error": str(exc)})
@@ -701,12 +620,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_json(200 if res.get("ok") else 500, res)
             except Exception as exc:
                 self.send_json(502, {"ok": False, "error": str(exc)})
-        elif path == "/api/record/start":
-            res = recorder.start()
-            self.send_json(200 if res["ok"] else 500, res)
-        elif path == "/api/record/stop":
-            res = recorder.stop()
-            self.send_json(200 if res["ok"] else 400, res)
         else:
             self.send_json(404, {"error": f"not found: {path}"})
 
@@ -779,7 +692,7 @@ def main() -> None:
     os.makedirs(SAVE_DIR, exist_ok=True)
 
     # Python is PID 1 in the container: without a handler SIGTERM is ignored and Docker
-    # SIGKILLs after the grace period, leaving an unfinished (unplayable) recording.
+    # SIGKILLs after the grace period.
     def on_term(signum: int, frame: FrameType | None) -> None:
         raise SystemExit(0)
 
@@ -791,7 +704,6 @@ def main() -> None:
     try:
         server.serve_forever()
     finally:
-        recorder.stop()
         server.server_close()
 
 

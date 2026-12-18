@@ -20,6 +20,9 @@ Everything the Red Pitaya path does not need lives here, so ``main.py`` stays as
 * **Wavelength calibration** from (pixel, nm) pairs (``calibrate`` with ``points``), saved as a
   versioned JSON and loaded again at startup.
 * ``list-measurements`` and ``export-csv`` (CSV in the reply; the browser downloads it).
+* **Session recording** (``record-start`` / ``record-stop``, from ``main.py``): only the band
+  extent goes into the CSV, with wavelengths in the column names once calibrated. The live
+  preview keeps running next to it; neither stops the camera while the other needs it.
 """
 
 import asyncio
@@ -350,7 +353,7 @@ class GaudiSpectrometerService(SpectrometerService):
                 await self.periodic()
         finally:
             self._ema = self._ema_key = None
-            if not self._source_lock.locked():
+            if not self._source_lock.locked() and self._recording is None:
                 self.hal.stop_stream()
                 self._live_key = None
             logger.info("live preview stopped")
@@ -461,6 +464,8 @@ class GaudiSpectrometerService(SpectrometerService):
             self.hal.config = gaudi
             self.config = with_gaudi(self.config, gaudi)
             self._live_key = None  # re-apply: new settings_id, the filter starts again
+            if self._recording is not None:
+                self._recording.reapply = True  # new settings_id: a new CSV row starts
 
     async def handle_set_configuration(self, payload: dict[str, Any]) -> Any:
         updates = {k: v for k, v in payload.items() if k != "action"}
@@ -482,7 +487,7 @@ class GaudiSpectrometerService(SpectrometerService):
         try:
             latest = await asyncio.to_thread(self.hal.wait_latest, 6.0, newer)
         finally:
-            if not self.live and not self._source_lock.locked():
+            if not self.live and not self._source_lock.locked() and self._recording is None:
                 self.hal.stop_stream()
         if latest is None:
             detail = self.hal.stats().last_error or "no frame from the camera"
@@ -546,6 +551,43 @@ class GaudiSpectrometerService(SpectrometerService):
         )
         result["led"] = LED_STATUS
         return result
+
+    # ---------------------------------------------------------------- recording
+
+    def _record_pixels(self, n_pixels: int) -> tuple[int, int]:
+        x0, x1 = self.hal.band.extent
+        return int(x0), int(x1)
+
+    def _record_wavelengths(self) -> np.ndarray | None:
+        cal = self.get_wavelength_cal()
+        return cal.wavelengths() if gs.is_calibrated(cal) else None
+
+    def _record_meta(self, settings: AcquisitionSettings, snapshot: bool) -> dict[str, Any]:
+        meta = super()._record_meta(settings, snapshot)
+        g = self.config.gaudi
+        band = self.hal.band
+        meta["led"] = LED_STATUS
+        meta["wavelength_calibration"] = self.wavelength_info()
+        meta["dark_id"] = self._matching_dark_id(settings.integration_time_us)
+        meta["n_average"] = g.n_average
+        meta["gaudi"] = {
+            "device": self.hal.backend.description,
+            "rows": list(g.rows),
+            "extent": list(g.extent),
+            "channel": g.channel,
+            "orientation": g.orientation,
+            "integration_time_us": settings.integration_time_us,
+            "fps": self.hal.backend.fps,
+            "full_scale": band.full_scale,
+            "pixel_saturation_level": saturation_level(band.channel),
+        }
+        return meta
+
+    async def _record_release(self) -> None:
+        self._live_key = None
+        if self.live or self._source_lock.locked():
+            return  # the live preview still reads the camera
+        self.hal.stop_stream()
 
     # ------------------------------------------------------------- stored data
 

@@ -101,3 +101,87 @@
     grid-template-columns: 1fr;
   }
 }
+
+.ledGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+
+.ledToggle {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "dot label"
+    "dot detail"
+    "state state";
+  align-items: center;
+  column-gap: 0.6rem;
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 2px solid #c9d3dc;
+  border-radius: 8px;
+  background: #fff;
+  color: #2b3540;
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.ledToggle:hover:not(:disabled) {
+  border-color: #0a6eca;
+}
+
+.ledToggle.ledOn {
+  border-color: #0a6eca;
+  background: #e8f2fc;
+  box-shadow: 0 0 0 3px rgb(10 110 202 / 0.15);
+}
+
+.ledDot {
+  grid-area: dot;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: #c9d3dc;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.ledOn .ledDot {
+  background: #f5b700;
+  box-shadow: 0 0 0.6rem 0.15rem rgb(245 183 0 / 0.7);
+}
+
+.ledLabel {
+  grid-area: label;
+  font-weight: 700;
+}
+
+.ledDetail {
+  grid-area: detail;
+  color: #5c5c5c;
+  font-size: 0.75rem;
+}
+
+.ledState {
+  grid-area: state;
+  margin-top: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5c5c5c;
+}
+
+.ledOn .ledState {
+  color: #0a6eca;
+}
+
+.ledSummary {
+  font-size: 0.85rem;
+}

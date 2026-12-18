@@ -37,12 +37,12 @@ const tabs = [
   { id: "focus", label: "Focus" },
 ]
 
+// The LP5814 firmware drives one LED at a time: lighting one switches the others off.
 const stemlabLightChannels = [
-  { channel: 0, label: "All off" },
-  { channel: 1, label: "LED 1 · OUT0 (J13)" },
-  { channel: 2, label: "LED 2 · OUT1 (J12)" },
-  { channel: 3, label: "LED 3 · OUT2 (J11)" },
-  { channel: 4, label: "LED 4 · OUT3 (J10)" },
+  { channel: 1, label: "LED 1", detail: "OUT0 · J13" },
+  { channel: 2, label: "LED 2", detail: "OUT1 · J12" },
+  { channel: 3, label: "LED 3", detail: "OUT2 · J11" },
+  { channel: 4, label: "LED 4", detail: "OUT3 · J10" },
 ]
 
 function messageText(error) {
@@ -110,6 +110,8 @@ export default function MechatronicsControls() {
   const [results, setResults] = createSignal({})
   const [globalMessage, setGlobalMessage] = createSignal("")
   const [stemlabDeviceId, setStemlabDeviceId] = createSignal("demo")
+  // Lit LED channel as last acknowledged by the STEMlab; null = unknown.
+  const [stemlabActiveChannel, setStemlabActiveChannel] = createSignal(null)
   const [tab, setTab] = createSignal("pump")
 
   const [pumpDirection, setPumpDirection] = createSignal("FORWARD")
@@ -307,10 +309,13 @@ export default function MechatronicsControls() {
           .catch(finish)
       })
       setResults((current) => ({ ...current, [id]: acknowledgement }))
+      setStemlabActiveChannel(acknowledgement.light_channel)
       return { ok: true, result: acknowledgement }
     } catch (error) {
       const text = messageText(error)
       setErrors((current) => ({ ...current, [id]: text }))
+      // The STEMlab may have switched before the failure: state is no longer known.
+      setStemlabActiveChannel(null)
       return { ok: false, error: text }
     } finally {
       if (timeout !== undefined) clearTimeout(timeout)
@@ -863,34 +868,50 @@ export default function MechatronicsControls() {
             STEMlab device ID
             <input
               value={stemlabDeviceId()}
-              onInput={(event) => setStemlabDeviceId(event.currentTarget.value)}
+              onInput={(event) => {
+                setStemlabDeviceId(event.currentTarget.value)
+                setStemlabActiveChannel(null)
+              }}
               disabled={isPending("stemlab-light")}
             />
           </label>
           <p class="muted">
-            Must match the STEMlab publisher device ID. Channels 1–4 select OUT0–OUT3;
-            channel 0 turns all LEDs off.
+            Must match the STEMlab publisher device ID. Click an LED to switch it on,
+            click it again to switch it off. Only one LED can be lit at a time.
           </p>
-          <p class="muted">
-            STEMlab LED control must be enabled and configured with safe currents.
-          </p>
-          <div class="control-row">
-            {stemlabLightChannels.map(({ channel, label }) => (
-              <button
-                type="button"
-                class={channel === 0 ? "secondary" : undefined}
-                disabled={!isConnected() || isPending("stemlab-light")}
-                onClick={() => sendStemlabLight(channel)}
-              >
-                {label}
-              </button>
-            ))}
+          <div class={styles.ledGrid} role="group" aria-label="STEMlab spectroscopy LEDs">
+            <For each={stemlabLightChannels}>
+              {({ channel, label, detail }) => {
+                const isOn = () => stemlabActiveChannel() === channel
+                return (
+                  <button
+                    type="button"
+                    class={`${styles.ledToggle} ${isOn() ? styles.ledOn : ""}`}
+                    aria-pressed={isOn()}
+                    disabled={!isConnected() || isPending("stemlab-light")}
+                    onClick={() => sendStemlabLight(isOn() ? 0 : channel)}
+                  >
+                    <span class={styles.ledDot} aria-hidden="true" />
+                    <span class={styles.ledLabel}>{label}</span>
+                    <span class={styles.ledDetail}>{detail}</span>
+                    <span class={styles.ledState}>{isOn() ? "On" : "Off"}</span>
+                  </button>
+                )
+              }}
+            </For>
           </div>
-          <Show when={isPending("stemlab-light")}>
-            <p class={styles.pending} role="status">
-              Waiting for STEMlab acknowledgement…
-            </p>
-          </Show>
+          <p class={styles.ledSummary} role="status">
+            <Show
+              when={!isPending("stemlab-light")}
+              fallback={<span class={styles.pending}>Waiting for STEMlab acknowledgement…</span>}
+            >
+              {stemlabActiveChannel() === null
+                ? "LED state unknown until the first command."
+                : stemlabActiveChannel() === 0
+                  ? "All LEDs off."
+                  : `LED ${stemlabActiveChannel()} is on.`}
+            </Show>
+          </p>
           <Show when={errors()["stemlab-light"]}>
             <p class={styles.error} role="alert">
               {errors()["stemlab-light"]}

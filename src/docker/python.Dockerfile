@@ -1,7 +1,7 @@
 # Shared image for every Python service in controller/ (pump, focus, light, bubbler, env-pump,
 # imager, oxygen, ph, salinity, pressure, optical, spectrometer, classifier, recorder).
 # compose.yaml picks the service with `command: python -m <service>.main`. camviewer builds its
-# own tag from this file with EXTRA_APT_PACKAGES=ffmpeg.
+# own tag from this file.
 #
 # Multi-arch: the uv base image is published for linux/amd64 and linux/arm64, so the same file
 # builds on laptops and on the Rock 5B (RK3588, arm64). Cross-build on a laptop with:
@@ -50,9 +50,9 @@ ENV UV_HTTP_CONNECT_TIMEOUT=60 \
 RUN uv sync --frozen --no-install-project --no-default-groups \
       $(for g in $UV_GROUPS; do printf -- '--group %s ' "$g"; done)
 
-# Extra apt packages for one service's own image, e.g. ffmpeg for camviewer recordings
-# (compose.yaml). After the dependency layers so those stay shared with planktosense/controller,
-# before the code so a code change does not reinstall them.
+# Extra apt packages for one service's own image (none use it at the moment). After the
+# dependency layers so those stay shared with planktosense/controller, before the code so a
+# code change does not reinstall them.
 ARG EXTRA_APT_PACKAGES=""
 RUN if [ -n "$EXTRA_APT_PACKAGES" ]; then \
       apt-get update && apt-get install -y --no-install-recommends $EXTRA_APT_PACKAGES \

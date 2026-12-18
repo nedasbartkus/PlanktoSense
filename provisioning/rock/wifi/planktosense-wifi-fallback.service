@@ -1,0 +1,14 @@
+[Unit]
+Description=PlanktoSense: open the Wi-Fi setup hotspot when no known Wi-Fi is reachable
+After=NetworkManager.service
+Wants=NetworkManager.service
+Conflicts=planktosense-wifi-setup.service
+
+[Service]
+Type=simple
+ExecStart=/opt/planktosense/bin/planktosense-wifi-setup.sh watch
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

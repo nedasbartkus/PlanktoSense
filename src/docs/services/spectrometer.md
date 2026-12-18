@@ -236,11 +236,15 @@ The spectrometer page (`/spectrometer`) has the camera view with a draggable ban
 the plot (pixel/nm, peaks, colour scale, crop, y max, saturation warning), the calibration panel
 (click peaks, presets), captures with CSV export, and Store settings / Reset default.
 
-Run it from `src/`, with the camera plugged in, then open http://localhost:3000/spectrometer:
+Run it from `src/`, with the camera plugged in, then open http://localhost:3000/spectrometer.
+`just mock` and `just up` pick the camera automatically when its by-id path
+(`GAUDI_DEVICE`) exists, and print which spectrometer source they use:
 
 ```sh
-just mock-gaudi    # laptop: the mock stack, spectrometer on the camera (compose.gaudi.yaml)
-just up-gaudi      # Rock: the hardware stack, spectrometer on the camera instead of the Red Pitaya (untested)
+just mock          # laptop: camera if plugged in, else the simulator
+just up            # Rock: camera if plugged in, else the Red Pitaya (camera on the Rock: untested)
+just mock-gaudi    # / just up-gaudi: always the camera (fail if it is not plugged in)
+GAUDI=0 just up    # ignore a plugged-in camera: simulator / Red Pitaya
 ```
 
 While working on the service or the page, run them outside Docker instead (hot reload, direct
@@ -296,6 +300,8 @@ Public spectrometer service schemas are in [`contract/schemas/`](../../contract/
 | `reset-settings` | | Gaudi: delete `settings_file` and go back to the defaults (TOML + environment) |
 | `list-measurements` | `limit`? (≤ 100, default 20) | Gaudi: newest stored captures (measurements and darks) with label, exposure, frames, saturation, dark and calibration used |
 | `export-csv` | `measurement_id`? | Gaudi: CSV of a stored capture, or of the current live spectrum without it. Returns `filename` and `csv` (the page downloads it) |
+| `record-start` | `dir` (session folder in `/data`), `interval_s`? (default 0.1), `t0`?, `snapshot`? | every source: stream with the sample phase's integration time (LED: placeholder channel 0) and append one row of averaged raw counts per `interval_s` to `<dir>/spectrometer.csv`, with `spectrometer.json` next to it. `snapshot`: one row of `n_average` frames; the reply comes once it is written. While recording, `measure` is refused and the `start` schedule pauses. Sent by the [session service](./session.md) |
+| `record-stop` | | end the recording. Returns rows, frames, gaps, saturated frames |
 
 By default, the Compose stack does not start spectrometer acquisitions automatically. Request one
 spectrum by sending `{"action":"measure"}` to `sensor/spectrometer`. For example, from `src/`:
@@ -307,6 +313,9 @@ docker compose exec mosquitto mosquitto_rr -V 5 \
 ```
 
 An explicit `start` command enables periodic measurements at `measure_interval`; `stop` ends them.
+
+Session recordings (camera + spectrometer at 10 rows/s, one Record button on the Preview page)
+are described in [session.md](./session.md).
 
 Only one measurement runs at a time; commands wait for the running one. Link errors (Red Pitaya
 unreachable) are reported in `status/spectrometer` and retried. They don't stop the service.

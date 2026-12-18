@@ -25,11 +25,11 @@ The bridge reopens the serial port (1 s to 30 s backoff) and reconnects to the b
 cd src
 ls -l /dev/serial/by-id/                       # find the ESP32
 echo 'ESP32_SERIAL_DEVICE=/dev/serial/by-id/usb-...' >> .env
-docker compose -f compose.yaml -f compose.hardware.yaml up -d --build esp32-bridge
-docker compose -f compose.yaml -f compose.hardware.yaml logs -f esp32-bridge
+just up                                        # adds compose.esp32.yaml if the device exists
+docker compose -f compose.yaml -f compose.hardware.yaml -f compose.esp32.yaml logs -f esp32-bridge
 ```
 
-The device has to exist when the container is created. If the ESP32 is unplugged and gets a different device number when it comes back, restart the container.
+The bridge lives in its own file, `compose.esp32.yaml`, because Docker refuses to create a container whose device doesn't exist: with the board unplugged it would stop the whole stack. `just up` adds the file only when `ESP32_SERIAL_DEVICE` (default `/dev/ttyACM0`) exists and prints which; `ESP32=0` skips it. Plug the board in and run `just up` again to start it. The device has to exist when the container is created. If the ESP32 is unplugged and gets a different device number when it comes back, restart the container.
 
 ## Looking at the data
 
