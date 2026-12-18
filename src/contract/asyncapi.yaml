@@ -830,7 +830,8 @@ channels:
       The FPGA sends acquisition data over Ethernet to the Rock 5B spectrometer service. Actions: start, stop,
       status, calibrate, get-configuration, set-configuration, measure, capture-dark, capture-reference.
       With SPECTROMETER_SOURCE=gaudi (Gaudi Labs fiber kit, USB camera fallback) also: start-live, stop-live,
-      auto-band, store-settings, reset-settings, list-measurements, export-csv.'
+      auto-band, store-settings, reset-settings, list-measurements, export-csv.
+      Session recording (any source, sent by the session service): record-start, record-stop.'
     tags:
     - name: planktosense
     messages:
@@ -838,6 +839,7 @@ channels:
         $ref: '#/components/messages/sensor_spectrometer'
     x-publishers:
     - frontend / node-red / scripts
+    - session (record-start, record-stop)
     x-subscribers:
     - spectrometer
   status_spectrometer:
@@ -906,6 +908,47 @@ channels:
     - mosquitto (Last Will)
     x-subscribers:
     - frontend (TODO)
+    - compose healthcheck
+  sensor_session:
+    address: sensor/session
+    summary: Commands to the session service. Records camera frames and spectrometer spectra side by side
+      into /data/sessions/<id> (start / stop), or takes one camera + spectrometer snapshot. Its HTTP API
+      (/sessions/ behind the proxy) lists, downloads (zip) and deletes sessions; it asks the spectrometer
+      with sensor/spectrometer record-start / record-stop and reads replies on session/reply/<instance>/<id>.
+    tags:
+    - name: planktosense
+    messages:
+      sensor_session:
+        $ref: '#/components/messages/sensor_session'
+    x-publishers:
+    - node-red / scripts
+    x-subscribers:
+    - session
+  status_session:
+    address: status/session
+    summary: session state (running while a session is recorded).
+    tags:
+    - name: planktosense
+    messages:
+      status_session:
+        $ref: '#/components/messages/status_session'
+    x-publishers:
+    - session
+    x-subscribers:
+    - recorder
+    - frontend (TODO)
+  health_session:
+    address: health/session
+    summary: Liveness of session. Retained; broker publishes 'offline' as Last Will.
+    tags:
+    - name: planktosense
+    messages:
+      health:
+        $ref: '#/components/messages/health'
+    x-publishers:
+    - session
+    - mosquitto (Last Will)
+    x-subscribers:
     - compose healthcheck
   data_spectrometer_chunk:
     address: data/spectrometer/chunk
@@ -1915,6 +1958,44 @@ operations:
     channel:
       $ref: '#/channels/health_recorder'
     summary: recorder sends health/recorder
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  session_receive_sensor_session:
+    action: receive
+    channel:
+      $ref: '#/channels/sensor_session'
+    summary: session receives sensor/session
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    reply:
+      address:
+        location: $message.header#/responseTopic
+      channel:
+        $ref: '#/channels/reply'
+  session_send_status_session:
+    action: send
+    channel:
+      $ref: '#/channels/status_session'
+    summary: session sends status/session
+    tags:
+    - name: planktosense
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+  session_send_health_session:
+    action: send
+    channel:
+      $ref: '#/channels/health_session'
+    summary: session sends health/session
     tags:
     - name: planktosense
     bindings:
@@ -2949,6 +3030,31 @@ components:
       - name: idle
         payload:
           status: idle
+    sensor_session:
+      name: sensor_session
+      title: sensor/session command
+      contentType: application/json
+      payload:
+        $ref: ./schemas/sensor.session.json
+      examples:
+      - name: start
+        payload:
+          action: start
+          note: tank A
+      - name: snapshot
+        payload:
+          action: snapshot
+    status_session:
+      name: status_session
+      title: status/session
+      contentType: application/json
+      payload:
+        $ref: ./schemas/status.session.json
+      examples:
+      - name: recording
+        payload:
+          status: running
+          detail: recording rec-20261218-181038
     sensor_metrics:
       name: sensor_metrics
       title: sensor/metrics command

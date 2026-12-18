@@ -152,16 +152,14 @@ services:
     command: ["python", "-m", "recorder.main"]
     healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "recorder"] }
 
-  # PlanktoCam viewer (controller/camviewer): MJPEG proxy, camera API, snapshots and recordings
-  # for the preview page, served through the proxy at /planktocam/. The camera sits behind the
-  # Pi Zero 2 W at PLANKTOCAM_URL. Plain HTTP, no MQTT, so not built on x-python-service; its own
-  # image tag because it adds ffmpeg to the shared controller image.
+  # PlanktoCam viewer (controller/camviewer): MJPEG proxy, camera API and full-resolution
+  # snapshots for the preview page, served through the proxy at /planktocam/. The camera sits
+  # behind the Pi at PLANKTOCAM_URL. Plain HTTP, no MQTT, so not built on x-python-service.
+  # Recording is done by the session service below.
   camviewer:
     build:
       context: .
       dockerfile: docker/python.Dockerfile
-      args:
-        EXTRA_APT_PACKAGES: ffmpeg
     image: planktosense/camviewer:dev
     restart: unless-stopped
     command: ["python", "-m", "camviewer.main"]
@@ -174,11 +172,25 @@ services:
       - "${CAMVIEWER_PORT:-8080}:8080" # direct access (the page's "Viewer server" URL field)
     volumes:
       - ${PLANKTOSENSE_DATA:-./data}:/data
-    stop_grace_period: 15s # lets ffmpeg finish an in-progress recording
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"]
     logging: *logging
+
+  # Sessions (controller/session): one Record button for the camera and the spectrometer, and
+  # snapshots of both, saved to /data/sessions/<id>; lists, zips and deletes them for the Data
+  # page. Served through the proxy at /sessions/. Pulls camera frames from camviewer over HTTP
+  # and asks the spectrometer over MQTT (record-start / record-stop). See docs/services/session.md.
+  session:
+    <<: *python-service
+    command: ["python", "-m", "session.main"]
+    environment:
+      <<: *python-env
+      CAMVIEWER_URL: http://camviewer:8080
+      SESSION_PORT: "8090"
+      SESSION_MIN_FREE_GB: "2" # a recording stops by itself below this much free space
+    stop_grace_period: 30s # finishes the running session (index.csv, session.json)
+    healthcheck: { <<: *healthcheck, test: ["CMD", "python", "-m", "planktosense_common.healthcheck", "session"] }
 
   # ------------------------------------------------------------------ monitoring
   # MQTT to Prometheus bridge. Only the bridge needs to know the MQTT topics, Grafana queries Prometheus, so the same setup works with HAL=mock and HAL=real
@@ -251,6 +263,8 @@ services:
       frontend:
         condition: service_started
       camviewer:
+        condition: service_started
+      session:
         condition: service_started
     ports:
       - "${PROXY_PORT:-80}:80"

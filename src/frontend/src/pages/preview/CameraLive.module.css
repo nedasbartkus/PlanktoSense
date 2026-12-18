@@ -188,6 +188,19 @@
   gap: 6px;
 }
 
+.sessionLine {
+  margin: 0;
+  padding: 7px 14px;
+  border-top: 1px solid #eef0f2;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sessionLine .warn {
+  color: var(--warn);
+}
+
 .message {
   margin: 0;
   overflow: hidden;

@@ -13,6 +13,11 @@ Topics (docs/services/spectrometer.md):
 * out  ``data/spectrometer/stats``        link + storage health
 * out  ``data/spectrometer/chunk``        a raw chunk file was written (raw storage only)
 
+``record-start`` / ``record-stop`` (sent by the session service) stream with the sample
+settings and write averaged spectra at 10 rows/s to ``spectrometer.csv`` in a session folder
+(``session_record.py``); ``record-start`` with ``snapshot`` writes one row and returns. No
+measurement runs while a recording does.
+
 Bulk data rule: frames (~19 MB/s) never go over MQTT. They are averaged in memory and stored
 under ``SPECTRA_DIR``; MQTT carries metadata, results and a small preview.
 
@@ -44,7 +49,12 @@ from loguru import logger
 from planktosense_analysis.chlorophyll import ChlorophyllCalibration, ChlorophyllResult, get_method
 from planktosense_analysis.flags import QualityFlag
 from planktosense_analysis.processing import process_measurement
-from planktosense_analysis.spectrum import AveragedSpectrum, PhaseRole, Spectrum
+from planktosense_analysis.spectrum import (
+    AcquisitionSettings,
+    AveragedSpectrum,
+    PhaseRole,
+    Spectrum,
+)
 from planktosense_analysis.wavelength import WavelengthCalibration, default_calibration
 from planktosense_common import SensorService, ServiceState
 
@@ -52,6 +62,7 @@ from .averager import FrameAverager, GroupKey
 from .config import SpectrometerConfig, load_config
 from .hal import FrameSource, SourceError, select_source
 from .measurement import MeasurementCancelled, MeasurementController, MeasurementSequence, Phase
+from .session_record import SpectrumCsvRecorder, iso_utc
 from .simulator import SCENARIOS
 from .storage import (
     MeasurementRecord,
@@ -69,6 +80,13 @@ from .storage.raw import RawChunkStore
 PREVIEW_POINTS = 256
 T = TypeVar("T")
 
+#: Light channel used while recording a session. TODO(led): the spectroscopy LED is not
+#: switched for recordings yet (0 = all off); choose the channel and switch it through the
+#: STEMlab like a measurement phase once the LED integration is decided.
+RECORD_LIGHT_CHANNEL = 0
+#: Longest a spectrometer snapshot (``record-start`` with ``snapshot``) waits for its frames.
+SNAPSHOT_TIMEOUT_S = 60.0
+
 
 def downsample(values: list[float] | np.ndarray, points: int = PREVIEW_POINTS) -> list[float]:
     """Average consecutive bins down to at most ``points`` values."""
@@ -81,6 +99,31 @@ def downsample(values: list[float] | np.ndarray, points: int = PREVIEW_POINTS) -
 
 def _finite(value: float, digits: int = 6) -> float | None:
     return round(float(value), digits) if math.isfinite(value) else None
+
+
+@dataclass
+class RecordingRun:
+    """One ``record-start`` .. ``record-stop`` (or one snapshot)."""
+
+    writer: SpectrumCsvRecorder
+    settings: AcquisitionSettings
+    snapshot: bool
+    started: float
+    stop: threading.Event
+    task: "asyncio.Task[None] | None" = None
+    reapply: bool = False
+    error: str = ""
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            **self.writer.summary(),
+            "snapshot": self.snapshot,
+            "started_utc": iso_utc(self.started),
+            "duration_s": round(time.time() - self.started, 3),
+            "integration_time_us": self.settings.integration_time_us,
+            "light_channel": self.settings.light_channel,
+            "error": self.error or None,
+        }
 
 
 @dataclass
@@ -130,6 +173,9 @@ class SpectrometerService(SensorService):
         self._last_retention = 0.0
         self._live_key: GroupKey | None = None
         self._live_averager: FrameAverager | None = None
+        self._recording: RecordingRun | None = None
+        #: Session folders must be inside this directory (the data volume).
+        self.record_root = Path(os.environ.get("PLANKTOSENSE_DATA_PATH", "/data"))
         self._warning = ""
         self._light_control_enabled = os.environ.get(
             "SPECTROMETER_LIGHT_CONTROL", "0"
@@ -226,13 +272,17 @@ class SpectrometerService(SensorService):
         return result
 
     async def on_shutdown(self) -> None:
+        if self._recording is not None:
+            await self.handle_record_stop({})
         await self.handle_stop({})
         for store in self.stores:
             await asyncio.to_thread(store.close)
 
     async def _safe_state(self) -> None:
-        """Stream off, LEDs off."""
+        """Stream off, LEDs off (the stream stays on while a session is recorded)."""
         self._live_key = None
+        if self._recording is not None:
+            return
         try:
             if self._light_control_enabled:
                 await self._set_stemlab_light(0)
@@ -315,7 +365,9 @@ class SpectrometerService(SensorService):
     async def acquire_once(self) -> None:
         """One tick of the ``start`` loop (every ``sample_interval`` s)."""
         now = time.monotonic()
-        if now >= self._next_measurement:
+        if self._recording is not None:
+            pass  # a session recording owns the stream; measurements wait until it stops
+        elif now >= self._next_measurement:
             self._next_measurement = now + self.config.schedule.measure_interval_s
             try:
                 await self.run_measurement("measurement")
@@ -342,6 +394,8 @@ class SpectrometerService(SensorService):
         """Run one sequence (``measurement``, ``reference`` or ``dark``) and publish it."""
         if self._loop is None:
             self._loop = asyncio.get_running_loop()
+        if self._recording is not None:
+            raise ValueError("a session is being recorded: stop it first")
         async with self._source_lock:
             self._live_key = None
             self._cancel.clear()
@@ -624,7 +678,7 @@ class SpectrometerService(SensorService):
     # --------------------------------------------------------------- live
 
     async def _live_step(self) -> None:
-        if self._source_lock.locked():
+        if self._source_lock.locked() or self._recording is not None:
             return
         async with self._source_lock:
             await self._blocking(self._live_blocking)
@@ -711,6 +765,7 @@ class SpectrometerService(SensorService):
                 "age_h": round((time.time() - self.reference.time) / 3600, 3),
             },
             "stats": self.stats_values(),
+            "recording": None if self._recording is None else self._recording.summary(),
         }
 
     async def handle_set_configuration(self, payload: dict[str, Any]) -> Any:
@@ -723,11 +778,183 @@ class SpectrometerService(SensorService):
         if updates:
             self.config = self.config.with_updates(updates)
             self._live_key = None
+            if self._recording is not None:
+                self._recording.reapply = True
         if "measure_interval" in updates:
             self._next_measurement = min(
                 self._next_measurement, time.monotonic() + self.config.schedule.measure_interval_s
             )
         return await self.handle_get_configuration({})
+
+    # ------------------------------------------------------------ recording
+
+    def _record_settings(self) -> AcquisitionSettings:
+        """Settings of the sample phase, with the recording light channel."""
+        seq = self._sequence_for("measurement", None)
+        phase = next((p for p in seq.phases if p.role is PhaseRole.SAMPLE), seq.phases[-1])
+        return AcquisitionSettings(phase.integration_time_us, RECORD_LIGHT_CHANNEL)
+
+    def _record_pixels(self, n_pixels: int) -> tuple[int, int]:
+        """Pixel columns written to the CSV: [first, last)."""
+        return 0, n_pixels
+
+    def _record_wavelengths(self) -> np.ndarray | None:
+        return self.get_wavelength_cal().wavelengths()
+
+    def _record_meta(self, settings: AcquisitionSettings, snapshot: bool) -> dict[str, Any]:
+        cal = self.get_wavelength_cal()
+        return {
+            "source": self.hal.get_configuration(),
+            "device": self.hal.info().to_dict(),
+            "kind": "snapshot" if snapshot else "recording",
+            "values": "raw mean counts per bin (not dark-subtracted, not per ms)",
+            "integration_time_us": settings.integration_time_us,
+            "light_channel": settings.light_channel,
+            "led": "not switched during recordings yet (placeholder: channel 0)",
+            "wavelength_calibration": {
+                "version": cal.version,
+                "coefficients": list(cal.coefficients),
+            },
+            "dark_id": None if self.dark is None else self.dark.measurement_id,
+            "n_average": self.config.acquisition.n_average,
+        }
+
+    def _record_folder(self, value: Any) -> Path:
+        root = self.record_root.resolve()
+        folder = Path(str(value))
+        folder = (folder if folder.is_absolute() else root / folder).resolve()
+        if folder != root and root not in folder.parents:
+            raise ValueError(f"dir must be inside {root}")
+        return folder
+
+    def _record_apply(self, settings: AcquisitionSettings) -> int:
+        self.hal.start_stream()
+        return self.hal.apply_settings(settings)
+
+    def _record_blocking(self, run: RecordingRun) -> None:
+        """Worker thread: read frames into the CSV until stopped (or the snapshot is done)."""
+        last_frame = time.monotonic()
+        while not run.stop.is_set() and not run.writer.done:
+            try:
+                if run.reapply:
+                    run.reapply = False
+                    run.settings = self._record_settings()
+                    self.hal.apply_settings(run.settings)
+                batch = self.hal.read_frames(1024, 0.1)
+            except SourceError as e:
+                if run.error != str(e):
+                    logger.warning(f"recording: {e}")
+                run.error = str(e)
+                run.stop.wait(0.5)
+                continue
+            if len(batch):
+                last_frame = time.monotonic()
+                run.error = ""
+            elif time.monotonic() - last_frame > 2.0:
+                # Someone stopped the stream (or the source restarted): ask for it again.
+                last_frame = time.monotonic()
+                try:
+                    self.hal.start_stream()
+                except SourceError as e:
+                    run.error = str(e)
+            if len(batch) or batch.gaps:
+                run.writer.add(batch)
+
+    async def _record_task(self, run: RecordingRun) -> None:
+        try:
+            await asyncio.to_thread(self._record_blocking, run)
+        finally:
+            await asyncio.to_thread(run.writer.close)
+
+    async def _record_release(self) -> None:
+        """After a recording: stop the stream unless something else uses it."""
+        self._live_key = None  # the live preview re-applies its own settings
+        if self.running or self._source_lock.locked():
+            return
+        try:
+            await asyncio.to_thread(self.hal.stop_stream, 2.0)
+        except (SourceError, OSError, NotImplementedError) as e:
+            logger.debug(f"stop_stream: {e}")
+
+    async def handle_record_start(self, payload: dict[str, Any]) -> Any:
+        """Record averaged spectra into ``<dir>/spectrometer.csv`` until ``record-stop``.
+
+        ``snapshot``: one row of ``n_average`` frames instead; the reply comes when it is
+        written. ``interval_s``: bin length (default 0.1 s). ``t0``: session start (Unix s)
+        for the ``t_rel_s`` column.
+        """
+        if self._recording is not None:
+            raise ValueError(f"already recording to {self._recording.writer.folder}")
+        if self._source_lock.locked():
+            raise ValueError("a measurement is running: try again when it is done")
+        folder = self._record_folder(payload["dir"])
+        snapshot = bool(payload.get("snapshot", False))
+        interval = float(payload.get("interval_s", 0.1))
+        t0 = float(payload.get("t0") or time.time())
+        settings = self._record_settings()
+        info = await asyncio.to_thread(self.hal.info)
+        first, last = self._record_pixels(info.n_pixels)
+        n_average = max(1, int(self.config.acquisition.n_average))
+        writer = await asyncio.to_thread(
+            lambda: SpectrumCsvRecorder(
+                folder,
+                t0=t0,
+                pixels=(first, last),
+                wavelengths=self._record_wavelengths(),
+                interval_s=interval,
+                frames_per_row=n_average if snapshot else None,
+                max_rows=1 if snapshot else None,
+                meta=self._record_meta(settings, snapshot),
+            )
+        )
+        run = RecordingRun(writer, settings, snapshot, time.time(), threading.Event())
+        self._recording = run
+        try:
+            async with self._source_lock:
+                await asyncio.to_thread(self._record_apply, settings)
+        except SourceError as e:
+            self._recording = None
+            await asyncio.to_thread(writer.close)
+            await self._record_release()
+            raise ValueError(f"spectrometer: {e}") from None
+        run.task = self.spawn(self._record_task(run))
+        if snapshot:
+            return await self._finish_snapshot(run)
+        state = ServiceState.RUNNING if self.running else ServiceState.IDLE
+        await self.publish_status(state, f"recording to {folder}")
+        logger.info(f"recording spectra to {writer.path}")
+        return {"recording": True, **run.summary()}
+
+    async def _finish_snapshot(self, run: RecordingRun) -> Any:
+        assert run.task is not None
+        try:
+            await asyncio.wait_for(asyncio.shield(run.task), SNAPSHOT_TIMEOUT_S)
+        except TimeoutError:
+            run.stop.set()
+            await run.task
+        finally:
+            self._recording = None
+            await self._record_release()
+        if run.writer.rows == 0:
+            detail = run.error or f"fewer than {run.writer.frames_per_row} frames in time"
+            raise ValueError(f"spectrometer snapshot failed: {detail}")
+        logger.info(f"spectrometer snapshot saved to {run.writer.path}")
+        return {"recording": False, **run.summary()}
+
+    async def handle_record_stop(self, payload: dict[str, Any]) -> Any:
+        run = self._recording
+        if run is None:
+            raise ValueError("not recording")
+        run.stop.set()
+        if run.task is not None:
+            await asyncio.shield(run.task)
+        self._recording = None
+        await self._record_release()
+        summary = run.summary()
+        state = ServiceState.RUNNING if self.running else ServiceState.IDLE
+        await self.publish_status(state, f"recording saved: {summary['rows']} rows")
+        logger.info(f"recording saved: {summary}")
+        return {"recording": False, **summary}
 
 
 def main() -> None:

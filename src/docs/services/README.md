@@ -20,6 +20,7 @@ PlanktoSense runs each process in its own container: one shared image, `docker/p
 | [optical](./optical.md) | `sensor/optical` | new skeleton (3 photodiodes, 620 nm LEDs) |
 | [spectrometer](./spectrometer.md) | `sensor/spectrometer`, `data/spectrometer/*` | S11639-01 via Red Pitaya (TCP, [protocol](./spectrometer-protocol.md)); full pipeline + chlorophyll on simulator / fake server; real Red Pitaya program is TODO |
 | [classifier](./classifier.md) | `sensor/classifier` | placeholder (RKNN on the NPU) |
+| [session](./session.md) | HTTP `/sessions/`, `sensor/session` | records camera frames + spectrometer CSV into one session; snapshots; zip download, delete, disk space |
 | [recorder](./recorder.md) | `sensor/recorder`, `data/#`, `status/#` | stub (SQLite single writer) |
 | [esp32-bridge](./esp32-bridge.md) | `lab/esp32s3/*` | ESP32-S3 UART <-> MQTT bridge (not a `Service`); `compose.esp32.yaml`, added by `just up` when the board is plugged in |
 

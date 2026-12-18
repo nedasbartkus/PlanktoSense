@@ -1,9 +1,14 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
+import { formatBytes, sessionApi } from "../../services/sessions.js"
 import styles from "./CameraLive.module.css"
 
 // Talks to the PlanktoCam viewer (camviewer service, controller/camviewer): /frame.jpg plus
-// /api/cam/*, /api/record/* and /save-frame. The base URL is a same-origin proxy path by
-// default (see docker/proxy.nginx.conf), or a full URL such as http://rock-5b:8080.
+// /api/cam/*. The base URL is a same-origin proxy path by default (see
+// docker/proxy.nginx.conf), or a full URL such as http://rock-5b:8080.
+//
+// Snapshot and Record go to the session service (controller/session, /sessions/): they save
+// the camera AND the spectrometer into one session on the Rock, listed for download and
+// deletion on the Data page.
 //
 // Live view: frames are pulled one at a time (next request after the previous frame is shown)
 // instead of an MJPEG <img>. An MJPEG stream never drops frames, so on a slow link it falls
@@ -86,11 +91,16 @@ export default function CameraLive(props) {
   const [cfgBusy, setCfgBusy] = createSignal(false)
   const [recording, setRecording] = createSignal(false)
   const [recSeconds, setRecSeconds] = createSignal(0)
+  const [recBusy, setRecBusy] = createSignal(false)
+  const [session, setSession] = createSignal(null) // the running session (counters)
+  const [storage, setStorage] = createSignal(null)
+  const [frameBytes, setFrameBytes] = createSignal(0)
 
   let stage
   let image
   let pollTimer
   let recTimer
+  let sessionTimer
   let recStart = 0
   let disposed = false
   let loopId = 0
@@ -141,6 +151,7 @@ export default function CameraLive(props) {
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         after = Number(response.headers.get("X-Frame-Seq")) || after
         const blob = await response.blob()
+        setFrameBytes(blob.size)
         if (disposed || id !== loopId) break
         await showFrame(blob)
         if (disposed || id !== loopId) break
@@ -339,22 +350,35 @@ export default function CameraLive(props) {
   }
 
   async function snapshot() {
-    // Full-resolution capture on the Pi (JPEG + raw DNG); the live view may pause meanwhile.
+    // Full-resolution capture on the Pi (JPEG + raw DNG) plus one spectrometer spectrum, saved
+    // as a snapshot session on the Rock; the live view may pause meanwhile.
     setSnapshotBusy(true)
-    setMessage("Capturing full resolution… (a few seconds)")
+    setMessage("Snapshot: full-resolution camera + spectrometer… (a few seconds)")
     try {
-      const data = await api("/save-frame", { method: "POST" })
-      const size = data.width ? ` (${data.width}×${data.height})` : ""
-      setMessage(`Saved${size}: ${(data.files || [data.file]).join(", ")}`)
+      const data = await sessionApi("/sessions/snapshot", { method: "POST" })
+      const cam = data.camera || {}
+      const spec = data.spectrometer || {}
+      const parts = [
+        cam.ok === false
+          ? `camera failed (${cam.error || "?"})`
+          : `camera ${cam.width ? `${cam.width}×${cam.height}` : "saved"}`,
+        spec.ok === false
+          ? `spectrometer failed (${spec.error || "?"})`
+          : "spectrometer saved",
+      ]
+      setMessage(`Snapshot ${data.id}: ${parts.join(", ")} · download it on the Data page`)
     } catch (error) {
       setMessage(`Snapshot error: ${error.message}`)
     } finally {
       setSnapshotBusy(false)
+      void pollSession()
     }
   }
 
   function setRecordingState(active, elapsed = 0) {
+    const wasActive = recording()
     setRecording(active)
+    if (active && wasActive) return // keep the running clock
     clearInterval(recTimer)
     if (active) {
       recStart = Date.now() - elapsed * 1000
@@ -364,27 +388,64 @@ export default function CameraLive(props) {
     }
   }
 
-  async function startRecording() {
-    setMessage("Starting video recording…")
+  async function pollSession() {
+    clearTimeout(sessionTimer)
     try {
-      const data = await api("/api/record/start", { method: "POST" })
+      const data = await sessionApi("/status", { cache: "no-store" })
+      setStorage(data.storage)
+      setSession(data.active)
+      setRecordingState(!!data.active, data.active?.elapsed_s || 0)
+    } catch {
+      setSession(null) // session service unreachable; the buttons report errors when used
+    }
+    if (!disposed) sessionTimer = setTimeout(pollSession, recording() ? 1000 : 5000)
+  }
+
+  async function startRecording() {
+    setRecBusy(true)
+    setMessage("Starting session recording (camera + spectrometer)…")
+    try {
+      const data = await sessionApi("/sessions/start", { method: "POST" })
+      setSession(data.active)
       setRecordingState(true)
-      setMessage(`Recording to ${data.file}`)
+      const spec = data.active?.spectrometer
+      setMessage(
+        spec?.error
+          ? `Recording ${data.active.id} — camera only, spectrometer: ${spec.error}`
+          : `Recording ${data.active.id}: camera frames + spectrometer at 10/s`,
+      )
     } catch (error) {
       setMessage(`Record error: ${error.message}`)
+    } finally {
+      setRecBusy(false)
+      void pollSession()
     }
   }
 
   async function stopRecording() {
-    setMessage("Finalizing MP4…")
+    setRecBusy(true)
+    setMessage("Stopping: finishing the session…")
     try {
-      const data = await api("/api/record/stop", { method: "POST" })
+      const data = await sessionApi("/sessions/stop", { method: "POST" })
       setRecordingState(false)
-      setMessage(`Saved video: ${data.file}`)
+      setSession(null)
+      setMessage(
+        `Saved ${data.id}: ${data.camera?.frames ?? 0} frames, ` +
+          `${data.spectrometer?.rows ?? 0} spectra, ${formatBytes(data.bytes)} · ` +
+          "download it on the Data page",
+      )
     } catch (error) {
-      setRecordingState(false)
       setMessage(`Stop error: ${error.message}`)
+    } finally {
+      setRecBusy(false)
+      void pollSession()
     }
+  }
+
+  // Rough size of a recording: the current stream JPEG size × the camera frame rate.
+  const gbPerHour = () => {
+    const fps = Number(metrics()?.fps) || 0
+    return frameBytes() && fps ? (frameBytes() * fps * 3600) / 1e9 : 0
   }
 
   function fullscreen() {
@@ -398,17 +459,14 @@ export default function CameraLive(props) {
   onMount(() => {
     connect()
     void pollMetrics()
-    api("/api/record/status")
-      .then((data) => {
-        if (data.recording) setRecordingState(true, data.elapsed || 0)
-      })
-      .catch(() => {})
+    void pollSession()
   })
 
   onCleanup(() => {
     disposed = true
     loopAbort?.abort()
     clearTimeout(pollTimer)
+    clearTimeout(sessionTimer)
     clearInterval(recTimer)
     if (shownUrl) URL.revokeObjectURL(shownUrl)
   })
@@ -539,9 +597,9 @@ export default function CameraLive(props) {
             <button
               type="button"
               class={styles.toolButton}
-              disabled={snapshotBusy()}
+              disabled={snapshotBusy() || recording()}
               onClick={snapshot}
-              title="Save a full-resolution JPEG + DNG on the camera"
+              title="Save a full-resolution JPEG + DNG and one spectrometer spectrum on the Rock"
             >
               <Icon name="camera" />
               {snapshotBusy() ? "Capturing…" : "Snapshot"}
@@ -550,6 +608,8 @@ export default function CameraLive(props) {
               type="button"
               class={styles.recordButton}
               classList={{ [styles.recording]: recording() }}
+              disabled={recBusy()}
+              title="Record every camera frame and the spectrometer (10 spectra/s) on the Rock"
               onClick={() => (recording() ? stopRecording() : startRecording())}
             >
               <span class={styles.recIcon} />
@@ -557,6 +617,45 @@ export default function CameraLive(props) {
             </button>
           </div>
         </div>
+        <p class={styles.sessionLine}>
+          <Show
+            when={session()}
+            fallback={
+              <>
+                Record saves every camera frame at the current stream size
+                <Show when={gbPerHour() > 0}>
+                  {" "}(≈ {formatBytes(frameBytes())}/frame, ≈{" "}
+                  {gbPerHour().toFixed(gbPerHour() < 10 ? 1 : 0)} GB/h)
+                </Show>{" "}
+                plus 10 spectra/s
+                <Show when={storage()}>
+                  {" "}· {formatBytes(storage().free_bytes)} free on the Rock
+                </Show>
+                {" "}· <a href="/data">sessions</a>
+              </>
+            }
+          >
+            {(active) => (
+              <>
+                <strong>{active().id}</strong> · {active().camera?.frames ?? 0} frames
+                <Show when={active().camera?.fps}> ({active().camera.fps} fps)</Show> ·{" "}
+                <span classList={{ [styles.warn]: !!active().spectrometer?.error }}>
+                  {active().spectrometer?.error
+                    ? `spectrometer: ${active().spectrometer.error}`
+                    : `${active().spectrometer?.rows ?? 0} spectra`}
+                </span>{" "}
+                · {formatBytes(active().camera?.bytes)}
+                <Show when={active().camera?.last_error}>
+                  {" "}·{" "}
+                  <span class={styles.warn}>camera: {active().camera.last_error}</span>
+                </Show>
+                <Show when={storage()}>
+                  {" "}· {formatBytes(storage().free_bytes)} free
+                </Show>
+              </>
+            )}
+          </Show>
+        </p>
         <p class={styles.message} role="status">
           {message()}
         </p>

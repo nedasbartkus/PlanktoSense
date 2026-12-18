@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planktosense.local/schemas/sensor.session.json",
+  "title": "sensor/session command",
+  "description": "Commands to the session service (controller/session). start: record camera frames + spectrometer CSV into /data/sessions/<id> until stop. snapshot: one full-resolution camera snapshot + one spectrometer row. The frontend uses the HTTP API (/sessions/) instead; this is for Node-RED and scripts.",
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "start",
+        "stop",
+        "snapshot",
+        "status"
+      ]
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "start / snapshot: free text stored in session.json."
+    }
+  },
+  "additionalProperties": false
+}

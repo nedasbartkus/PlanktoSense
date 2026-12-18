@@ -19,28 +19,60 @@ services:
   pump:
     build:
       args:
-        UV_GROUPS: hardware # TODO(rock5b): Pi-only libraries in this group, see pyproject.toml
-    environment: *real
-    # devices:
-    #   - /dev/ttyS7:/dev/ttyS7 # TODO(pump): TMC2209 UART (pump stepper)
+        UV_GROUPS: hardware
+    environment:
+      <<: *real
+      TMC2209_PORT: /dev/ttyS2
+      TMC2209_BAUDRATE: "115200"
+      TMC2209_LOCK_FILE: /data/.tmc2209-uart.lock
+      PUMP_TMC2209_ADDRESS: ${PUMP_TMC2209_ADDRESS:-1}
+    devices:
+      - /dev/ttyS2:/dev/ttyS2
 
   focus:
-    environment: *real
-    # devices:
-    #   - /dev/ttyS7:/dev/ttyS7 # TODO(focus): TMC2209 UART (shared bus with pump? address pins)
+    environment:
+      <<: *real
+      TMC2209_PORT: /dev/ttyS2
+      TMC2209_BAUDRATE: "115200"
+      TMC2209_LOCK_FILE: /data/.tmc2209-uart.lock
+      FOCUS_TMC2209_ADDRESS: ${FOCUS_TMC2209_ADDRESS:-2}
+    devices:
+      - /dev/ttyS2:/dev/ttyS2
 
   light:
-    environment: *real
-    # devices:
-    #   - /dev/i2c-7:/dev/i2c-7 # TODO(light): LED driver on I2C
+    environment:
+      <<: *real
+      LIGHT_SOFTWARE_PWM_HZ: ${LIGHT_SOFTWARE_PWM_HZ:-100}
+      LED_RED_GPIOCHIP: ${LED_GPIOCHIP_1:-/dev/gpiochip1}
+      LED_RED_GPIO_LINE: ${LED_RED_GPIO_LINE:-31}
+      LED_GREEN_GPIOCHIP: ${LED_GPIOCHIP_1:-/dev/gpiochip1}
+      LED_GREEN_GPIO_LINE: ${LED_GREEN_GPIO_LINE:-15}
+      LED_BLUE_GPIOCHIP: ${LED_GPIOCHIP_3:-/dev/gpiochip3}
+      LED_BLUE_GPIO_LINE: ${LED_BLUE_GPIO_LINE:-7}
+    devices:
+      - ${LED_GPIOCHIP_1:-/dev/gpiochip1}:${LED_GPIOCHIP_1:-/dev/gpiochip1}
+      - ${LED_GPIOCHIP_3:-/dev/gpiochip3}:${LED_GPIOCHIP_3:-/dev/gpiochip3}
 
   bubbler:
-    environment: *real
-    # devices:
-    #   - /dev/i2c-7:/dev/i2c-7 # TODO(bubbler): MCP4725 DAC on I2C
+    environment:
+      <<: *real
+      BUBBLER_IN1_GPIOCHIP: ${ROCK5_GPIOCHIP:-/dev/gpiochip3}
+      BUBBLER_IN1_GPIO_LINE: ${BUBBLER_IN1_GPIO_LINE:-15}
+      BUBBLER_IN2_GPIOCHIP: ${ROCK5_GPIOCHIP:-/dev/gpiochip3}
+      BUBBLER_IN2_GPIO_LINE: ${BUBBLER_IN2_GPIO_LINE:-16}
+    devices:
+      - ${ROCK5_GPIOCHIP:-/dev/gpiochip3}:${ROCK5_GPIOCHIP:-/dev/gpiochip3}
 
-  # Same UV_GROUPS as pump so the build reuses the hardware controller image layers; camviewer
-  # only adds ffmpeg on top. The camera itself is reached over HTTP (PLANKTOCAM_URL).
+  env-pump:
+    environment:
+      <<: *real
+      ENV_PUMP_GPIOCHIP: ${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}
+      ENV_PUMP_GPIO_LINE: ${ENV_PUMP_GPIO_LINE:-17}
+    devices:
+      - ${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}:${ENV_PUMP_GPIOCHIP:-/dev/gpiochip3}
+
+  # Same UV_GROUPS as pump so the build reuses the hardware controller image layers. The camera
+  # itself is reached over HTTP (PLANKTOCAM_URL).
   camviewer:
     build:
       args:
@@ -79,11 +111,25 @@ services:
     #   - /dev/i2c-7:/dev/i2c-7    # TODO(optical): ADC for the photodiodes
     #   - /dev/gpiochip3:/dev/gpiochip3 # TODO(optical): 620 nm LED enable
 
+  # Frames come from the Red Pitaya over Ethernet (TCP); spectroscopy LED requests go to the
+  # STEMlab LP5814 over MQTT and require the separately configured STEMlab app.
+  # The Rock container reaches both the broker and Red Pitaya through the default bridge network.
+  # TODO(spectrometer-hw): fixed IP / DHCP reservation for the Red Pitaya; Gigabit link between
+  # the Red Pitaya and the Rock (same switch, or a direct cable with static addresses).
   spectrometer:
-    environment: *real
-    # devices:
-    #   - /dev/bus/usb:/dev/bus/usb # TODO(spectrometer): FT232H (or vendor USB); prefer a udev
-    #                               # symlink + single node instead of the whole USB tree
+    environment:
+      <<: *real
+      SPECTROMETER_SOURCE: redpitaya
+      REDPITAYA_HOST: ${REDPITAYA_HOST:-redpitaya.local}
+      REDPITAYA_PORT: "5555"
+      SPECTROMETER_LIGHT_CONTROL: "1"
+      STEMLAB_FPGA_DEVICE_ID: ${STEMLAB_FPGA_DEVICE_ID:-demo}
+      STEMLAB_LED_ACK_TIMEOUT_S: "5"
+      AUTOSTART: "0"                 # measurements are requested on demand
+      SPECTRUM_STORE: npz            # add ",raw" to keep raw frames (~69 GB/h at full rate)
+      # SPECTROMETER_CONFIG: /data/config/spectrometer.toml
+      # WAVELENGTH_CALIBRATION: /data/config/wavelength_calibration.json  # TODO(spectrometer-hw)
+      # CHLOROPHYLL_CALIBRATION: /data/config/chl_fluorescence.json       # TODO(chlorophyll-cal)
 
     # Fallback: the Gaudi Labs fiber kit (USB camera) instead of the Red Pitaya. `just up` adds
     # -f compose.gaudi.yaml when the camera is plugged in (or `just up-gaudi`); it overrides this
@@ -113,3 +159,36 @@ services:
     environment:
       <<: *real
       AUTOSTART: "1"
+
+  # ESP32-S3 controller board (LED waveforms, AIN, 2x pressure IC, salinity): UART <-> MQTT bridge
+  # (controller/esp32_bridge). Telemetry -> lab/esp32s3/telemetry, plain-text commands
+  # (STOP, POLL, LED_V, WAVE) <- lab/esp32s3/cmd; see docs/services/esp32-bridge.md.
+  # Hardware only, so it lives in this file. Set ESP32_SERIAL_DEVICE to the host device; prefer the
+  # stable /dev/serial/by-id/... link (Docker resolves it when the container is created). The
+  # container sees it as /dev/esp32. It runs as root, so no dialout group is needed.
+  # Live view: `docker compose exec esp32-bridge python -m esp32_bridge.view`.
+  esp32-bridge:
+    build:
+      context: .
+      dockerfile: docker/python.Dockerfile
+      args:
+        UV_GROUPS: hardware # pyserial; same image as pump
+    image: planktosense/controller:dev
+    restart: unless-stopped
+    command: ["python", "-m", "esp32_bridge.main"]
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      ESP32_SERIAL_PORT: /dev/esp32
+      ESP32_BAUDRATE: ${ESP32_BAUDRATE:-115200}
+      ESP32_TOPIC_PREFIX: ${ESP32_TOPIC_PREFIX:-lab/esp32s3}
+      TZ: UTC
+    devices:
+      - ${ESP32_SERIAL_DEVICE:-/dev/ttyACM0}:/dev/esp32
+    stop_grace_period: 5s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
